@@ -534,6 +534,36 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
         });
     }
     public void UpdateSelectionCount(int count) => SelectedCount = Math.Max(1, count);
+    public int[] JpegSizes { get; } = [1024, 1600, 2048, 3000, 4096];
+    public int JpegEdge { get; set; } = 2048;
+    public int[] JpegQualities { get; } = [65, 75, 85, 90, 95, 100];
+    public int JpegQuality { get; set; } = 90;
+
+    public async Task DeliverJpegAsync(IEnumerable<ReviewPhoto> selection)
+    {
+        if (Busy) return;
+        var photos = selection.Distinct().Select(p => new DeliveryPhoto(p.FullPath, p.Size, p.LastWriteUtc, p.Rotation)).ToArray();
+        if (photos.Length == 0 || _dialogs.SelectFolder(LanguageService.Text("Export selected JPEGs…")) is not { } folder) return;
+        var edge = JpegEdge;
+        var quality = JpegQuality;
+        _importCancellation?.Dispose();
+        _importCancellation = new();
+        var token = _importCancellation.Token;
+        Busy = true;
+        Status = $"JPEG · 0/{photos.Length}";
+        try
+        {
+            var progress = new Progress<int>(n => { if (Busy && _importCancellation?.Token == token) Status = $"JPEG · {n}/{photos.Length}"; });
+            var result = await Task.Run(() => JpegDeliveryService.Export(photos, folder, edge, quality, progress, token));
+            if (result.Copied > 0) _lastExportFolder = folder;
+            Status = (result.Cancelled ? LanguageService.Text("Canceled") + " · " : "") + (LanguageService.IsVietnamese
+                ? $"Đã xuất {result.Copied} JPEG · {result.Errors.Count} lỗi" : $"Exported {result.Copied} JPEGs · {result.Errors.Count} errors");
+            if (result.Errors.Count > 0) _dialogs.ShowError(string.Join(Environment.NewLine, result.Errors.Take(8)));
+        }
+        catch (Exception e) { Status = e.Message; _dialogs.ShowError(Status); }
+        finally { Busy = false; }
+    }
+
     public async Task ExportRatedAsync(string destination)
         => await ExportPhotosAsync(FilteredPhotos.Where(photo => photo.Rating > 0 || photo.Partner?.Rating > 0), destination, "filtered rated photos");
 

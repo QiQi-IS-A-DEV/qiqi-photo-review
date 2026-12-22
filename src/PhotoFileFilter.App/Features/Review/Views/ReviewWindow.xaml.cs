@@ -59,6 +59,26 @@ public partial class ReviewWindow : Window
         };
     }
 
+    private void OnCompare(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Busy) return;
+        var selection = ReviewTargets();
+        if (selection.Length is < 2 or > 4)
+        {
+            MessageBox.Show(this, LanguageService.Text("Select 2–4 photos in Grid with Ctrl or Shift."), LanguageService.Text("Compare photos"));
+            return;
+        }
+        var window = new CompareWindow(selection) { Owner = this };
+        window.ShowDialog();
+        if (window.Choice is { } choice)
+        {
+            GridPhotos.UnselectAll();
+            _viewModel.SelectAndLoupe(choice);
+        }
+    }
+
+    private async void OnJpeg(object sender, RoutedEventArgs e) => await _viewModel.DeliverJpegAsync(ReviewTargets());
+
     private void OnCopyMissing(object sender, RoutedEventArgs e) => _viewModel.CopyMissing();
 
     private void OnReviewKeyDown(object sender, KeyEventArgs e)
@@ -110,6 +130,18 @@ public partial class ReviewWindow : Window
             return;
         }
         if (e.OriginalSource is TextBox or ComboBox) return;
+        if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.C)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OnCompare(sender, e);
+            return;
+        }
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OnJpeg(sender, e);
+            return;
+        }
         if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
         {
             if (!e.IsRepeat) _viewModel.ViewMode = _viewModel.IsGrid ? 1 : 0;

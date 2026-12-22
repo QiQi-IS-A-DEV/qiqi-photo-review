@@ -465,6 +465,7 @@ internal static class Program
         await TestRawPreviewOptimizationAsync();
         await TestInCameraRatingSelectionAsync();
         await TestClientReview(previewPath);
+        await TestDelivery(previewPath);
         var reviewRoot = Path.Combine(_root, "review"); Directory.CreateDirectory(reviewRoot);
         File.Copy(previewPath, Path.Combine(reviewRoot, "IMG_10.JPG"));
         File.Copy(previewPath, Path.Combine(reviewRoot, "IMG_2.JPG"));
@@ -1146,6 +1147,33 @@ internal static class Program
         var iend = new byte[12];
         System.Text.Encoding.ASCII.GetBytes("IEND", iend.AsSpan(4, 4));
         return ConcatBytes(sig, chunk, iend);
+    }
+
+    private static async Task TestDelivery(string sample)
+    {
+        var dest = Path.Combine(_root, "delivery");
+        var file = new FileInfo(sample);
+        var shot = new DeliveryPhoto(sample, file.Length, file.LastWriteTimeUtc, 90);
+        var before = File.ReadAllBytes(sample);
+        var result = await Task.Run(() => JpegDeliveryService.Export([shot, shot, shot with { Size = 0 }], dest, 16, 90, null, default));
+        var outputs = Directory.GetFiles(dest);
+        Check(result.Copied == 2 && result.Errors.Count == 1 && outputs.Length == 2 && File.ReadAllBytes(sample).SequenceEqual(before),
+            "JPEG delivery preserves originals, resolves collisions and rejects changed inputs");
+        using var input = File.OpenRead(outputs[0]);
+        var frame = BitmapFrame.Create(input);
+        Check(frame.PixelWidth == 12 && frame.PixelHeight == 16, "JPEG output respects rotation and long edge");
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Check(JpegDeliveryService.Export([shot], dest, 16, 90, null, cancel.Token).Cancelled && Directory.GetFiles(dest).Length == 2,
+            "Cancel JPEG export leaves no partial output");
+        var photo = new ReviewPhoto(sample, file.DirectoryName!, file.Length, file.LastWriteTimeUtc);
+        var compare = new CompareWindow([photo, photo, photo, photo]) { ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual };
+        compare.Show();
+        var panes = (System.Windows.Controls.Primitives.UniformGrid)compare.FindName("Panes");
+        var surfaces = panes.Children.Cast<System.Windows.Controls.DockPanel>().Select(p => ((System.Windows.Controls.Grid)p.Children[2]).Children[0]).ToArray();
+        await WaitUntil(() => surfaces.All(p => FindVisual<System.Windows.Controls.Image>(p)?.Source != null), "compare decodes");
+        Check(surfaces.Length == 4 && surfaces.All(p => ReferenceEquals(p.RenderTransform, surfaces[0].RenderTransform)), "All four compare views share one zoom and pan transform");
+        compare.Close();
     }
 
     private static async Task TestClientReview(string sample)

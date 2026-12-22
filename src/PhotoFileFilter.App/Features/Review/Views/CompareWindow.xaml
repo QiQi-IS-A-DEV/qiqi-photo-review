@@ -1,0 +1,17 @@
+<Window x:Class="PhotoFileFilter.Features.Review.Views.CompareWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:PhotoFileFilter.Shared.Localization"
+        Title="{loc:Translate Key='Compare photos'}" Background="#181818" Foreground="White"
+        Width="1160" Height="760" MinWidth="640" MinHeight="360" WindowStartupLocation="CenterOwner"
+        PreviewKeyDown="OnKey">
+    <DockPanel Margin="12">
+        <DockPanel DockPanel.Dock="Top" Margin="4,0,4,10">
+            <Button DockPanel.Dock="Right" Content="{loc:Translate Key='Close'}" Click="OnClose" Padding="14,5"/>
+            <Button DockPanel.Dock="Right" x:Name="ScaleLabel" Content="Fit" Click="OnReset" Padding="12,5" Margin="12,0"/>
+            <TextBlock Foreground="White" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Text="{loc:Translate Key='Linked zoom · Scroll to zoom, drag to pan. Click a filename to choose.'}"/>
+        </DockPanel>
+        <UniformGrid x:Name="Panes" Columns="2"/>
+    </DockPanel>
+</Window>
