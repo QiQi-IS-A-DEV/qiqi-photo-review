@@ -464,6 +464,7 @@ internal static class Program
             Check(legacyVm.PreviewMaxEdge == 1800 && legacyVm.FullResolutionOnZoom && legacyVm.RawPreviewMode == 0, "Existing quality preferences are kept while enabling original resolution on zoom and fast embedded RAW mode");
         await TestRawPreviewOptimizationAsync();
         await TestInCameraRatingSelectionAsync();
+        await TestClientReview(previewPath);
         var reviewRoot = Path.Combine(_root, "review"); Directory.CreateDirectory(reviewRoot);
         File.Copy(previewPath, Path.Combine(reviewRoot, "IMG_10.JPG"));
         File.Copy(previewPath, Path.Combine(reviewRoot, "IMG_2.JPG"));
@@ -1145,6 +1146,44 @@ internal static class Program
         var iend = new byte[12];
         System.Text.Encoding.ASCII.GetBytes("IEND", iend.AsSpan(4, 4));
         return ConcatBytes(sig, chunk, iend);
+    }
+
+    private static async Task TestClientReview(string sample)
+    {
+        Check(CustomerNumbers.TryParse("0012,12;24\n30–32", out var numbers) && numbers.SetEquals([12, 24, 30, 31, 32]),
+            "Client ranges deduplicate padded numbers");
+        Check(!CustomerNumbers.TryParse("42-1", out _) && !CustomerNumbers.TryParse("1-2000000000", out _)
+            && !CustomerNumbers.TryParse("1,abc", out _) && CustomerNumbers.Suffix("ABC_12_edit.jpg") == null,
+            "Invalid or excessive ranges fail closed, only final digits count");
+        var dialog = new FakeDialogs { Confirm = true };
+        using var vm = new ReviewViewModel(dialog, new(Path.Combine(_root,"client.json")), new(Path.Combine(_root,"client-session.json")), new(Path.Combine(_root,"client-prefs.json")));
+        var root = Path.Combine(_root, "client");
+        Write("client/A/IMG_0012.CR3");
+        Write("client/B/IMG_0012.NEF");
+        Write("client/A/IMG_0112.NEF");
+        File.Copy(sample, Path.Combine(root, "A/IMG_0012.jpg"));
+        File.Copy(sample, Path.Combine(root, "A/IMG_0031.jpg"));
+        await vm.ImportAsync(root);
+        vm.NumberInput = "12,30-32";
+        vm.CopyMissing();
+        Check(vm.FilteredPhotos.Count == 4 && dialog.ClipboardText == "30, 32", "Number lookup across folders and missing list");
+        vm.FileKind = 1;
+        var pair = vm.FilteredPhotos.Single(p => p.Partner != null);
+        Check(pair.IsJpeg && pair.Partner?.Extension == "CR3" && vm.FilteredPhotos.Count == 3, "Group RAW with JPEG only in same folder");
+        vm.SetRating([pair], 4);
+        Check(pair.Partner?.Rating == 4 && vm.RatedCount == 2, "Both members rated");
+        var output = Path.Combine(_root, "pair-copy");
+        await vm.ExportSelectedAsync([pair], output);
+        Check(Directory.GetFiles(output).Length == 2, "Copy both files in a group");
+        vm.Undo();
+        Check(vm.RatedCount == 0, "Undo applies to both files");
+        vm.SearchText = "img_00";
+        vm.FileKind = 2;
+        Check(vm.FilteredPhotos.Count == 2 && pair.Partner == null, "RAW, name and number filters compose");
+        vm.NumberInput = "invalid";
+        Check(vm.HasNoFilteredPhotos, "Invalid input does not accidentally select all");
+        vm.ShowAllCommand.Execute(null);
+        Check(vm.FilteredPhotos.Count == 5, "Clear restores all formats and names");
     }
 
     private static async Task TestRawPreviewOptimizationAsync()

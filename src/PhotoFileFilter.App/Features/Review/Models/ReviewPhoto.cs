@@ -31,6 +31,16 @@ public sealed class ReviewPhoto : INotifyPropertyChanged
     public string RelativePath { get; }
     public string Name { get; }
     public string Extension { get; }
+    public bool IsJpeg => Extension is "JPEG" or "JPG";
+    public bool IsRaw => !IsJpeg && Extension is not ("HEIC" or "TIF" or "TIFF" or "PNG" or "WEBP");
+    public int? Number => Core.CustomerNumbers.Suffix(Name);
+    private ReviewPhoto? _partner;
+    public ReviewPhoto? Partner
+    {
+        get => _partner;
+        internal set { if (Set(ref _partner, value)) Notify(nameof(TileName)); }
+    }
+    public string TileName => Partner == null ? Name : $"{Name} + {Partner.Extension}";
     public long Size { get; }
     public DateTime LastWriteUtc { get; }
     public int CameraRating { get; }

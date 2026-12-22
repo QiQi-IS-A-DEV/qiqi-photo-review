@@ -59,6 +59,8 @@ public partial class ReviewWindow : Window
         };
     }
 
+    private void OnCopyMissing(object sender, RoutedEventArgs e) => _viewModel.CopyMissing();
+
     private void OnReviewKeyDown(object sender, KeyEventArgs e)
     {
         if (SettingsOverlay.Visibility == Visibility.Visible)
@@ -70,6 +72,18 @@ public partial class ReviewWindow : Window
         {
             if (e.Key == Key.Escape || MatchesShortcut(e, _viewModel.HelpShortcut)) HideHelpPopup();
             e.Handled = true; return;
+        }
+        if (FilterHost.Visibility != Visibility.Visible && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.L)
+        {
+            if (_zenMode) ToggleZenMode();
+            ClientNumbers.BringIntoView();
+            ClientNumbers.Focus(); ClientNumbers.SelectAll();
+            e.Handled = true; return;
+        }
+        if (e.OriginalSource is TextBox && FilterHost.Visibility != Visibility.Visible)
+        {
+            if (e.Key == Key.Escape) { GridPhotos.Focus(); e.Handled = true; }
+            return;
         }
         var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (control && e.Key == Key.D1)

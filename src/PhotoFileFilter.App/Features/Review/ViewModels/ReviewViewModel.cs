@@ -12,7 +12,7 @@ namespace PhotoFileFilter.Features.Review.ViewModels;
 
 public sealed record PreviewQualityOption(int MaxEdge, string Label);
 
-public sealed class ReviewViewModel : ObservableObject, IDisposable
+public sealed partial class ReviewViewModel : ObservableObject, IDisposable
 {
     private readonly IDialogService _dialogs;
     private readonly ReviewCatalogService _catalog;
@@ -77,7 +77,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         RevealCommand = new(() => Guard(() => _dialogs.RevealFile(CurrentPhoto!.FullPath)), () => CurrentPhoto != null);
         CopyNamesCommand = new(() => Guard(() => _dialogs.CopyText(string.Join(Environment.NewLine, FilteredPhotos.Select(p => Path.GetFileNameWithoutExtension(p.Name))))), () => FilteredPhotos.Count > 0);
         ExportNamesCommand = new(() => ExportNamesWithDialog(FilteredPhotos), () => FilteredPhotos.Count > 0);
-        ExportRatedCommand = new(async () => { if (_dialogs.SelectFolder("Choose a folder for the filtered rated photos") is { } path) await ExportRatedAsync(path); }, () => !Busy && FilteredPhotos.Any(photo => photo.Rating > 0));
+        ExportRatedCommand = new(async () => { if (_dialogs.SelectFolder("Choose a folder for the filtered rated photos") is { } path) await ExportRatedAsync(path); }, () => !Busy && FilteredPhotos.Any(photo => photo.Rating > 0 || photo.Partner?.Rating > 0));
         OpenExportCommand = new(() => Guard(() => _dialogs.OpenFolder(_lastExportFolder!)), () => !Busy && _lastExportFolder != null && Directory.Exists(_lastExportFolder));
         GridCommand = new(() => ViewMode = 0);
         LoupeCommand = new(() => ViewMode = 1);
@@ -86,11 +86,13 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         ClearSessionCommand = new(ClearSession, () => Photos.Count > 0 && !Busy);
         WindowsCacheCleanupCommand = new(() => Guard(_dialogs.OpenWindowsThumbnailCleanup), () => !Busy);
         UndoCommand = new(Undo, () => _undo.Count > 0 && !Busy);
-        ShowAllCommand = new(() => FilterIndex = 0, () => !Busy && FilterIndex != 0);
+        ShowAllCommand = new(() => { ResetQuery(); ApplyFilter(); QueueSessionSave(); },
+            () => !Busy && (FilterIndex != 0 || FileKind != 0 || SortOrder != 0 || SearchText.Length > 0 || NumberInput.Length > 0));
     }
 
     public ObservableCollection<ReviewPhoto> Photos { get; } = [];
-    public ObservableCollection<ReviewPhoto> FilteredPhotos { get; } = [];
+    private readonly PhotoResults _results = [];
+    public ObservableCollection<ReviewPhoto> FilteredPhotos => _results;
     public string[] Filters => LanguageService.Texts("All Photos", "Pick", "≥ 1 Star", "≥ 3 Stars", "5 Stars", "Reject", "Unrated", "Red Label", "Yellow Label", "Green Label", "Blue Label", "Purple Label", "Camera Rated");
     public string[] ExportPolicies => LanguageService.Texts("Rename — keep both", "Skip existing files", "Replace destination files");
     public int[] PreviewSizeOptions { get; } = [1200, 1800, 2400, 3600, 4800, 0];
@@ -164,7 +166,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     public string ResetZoomShortcut { get => _resetZoomShortcut; set { if (Set(ref _resetZoomShortcut, Choice(value, ResetZoomShortcutOptions, "` + Ctrl+0"))) SavePreferences(); } }
     public string GridShortcut { get => _gridShortcut; set { if (Set(ref _gridShortcut, Choice(value, GridShortcutOptions, "G"))) SavePreferences(); } }
     public string LoupeShortcut { get => _loupeShortcut; set { if (Set(ref _loupeShortcut, Choice(value, LoupeShortcutOptions, "E"))) SavePreferences(); } }
-    public int FilterIndex { get => _filterIndex; set { if (Set(ref _filterIndex, Math.Clamp(value, 0, Filters.Length - 1))) { ApplyFilter(); QueueSessionSave(); } } }
+    public int FilterIndex { get => _filterIndex; set { if (value >= 0 && Set(ref _filterIndex, Math.Clamp(value, 0, Filters.Length - 1))) { ApplyFilter(); QueueSessionSave(); } } }
     public int ViewMode
     {
         get => _viewMode;
@@ -223,15 +225,15 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     public bool HasNoPhotos => Photos.Count == 0;
     public bool HasNoFilteredPhotos => Photos.Count > 0 && FilteredPhotos.Count == 0;
     public string VisibleScopeSummary => LanguageService.IsVietnamese
-        ? $"Đang hiện {FilteredPhotos.Count:N0}/{Photos.Count:N0} ảnh · {FilteredPhotos.Count(photo => photo.Rating > 0):N0} ảnh đã Rating"
-        : $"Showing {FilteredPhotos.Count:N0}/{Photos.Count:N0} photos · {FilteredPhotos.Count(photo => photo.Rating > 0):N0} rated";
+        ? $"Đang hiện {FilteredPhotos.Count:N0}/{Photos.Count:N0} ảnh · {FilteredPhotos.Count(photo => photo.Rating > 0 || photo.Partner?.Rating > 0):N0} ảnh đã Rating"
+        : $"Showing {FilteredPhotos.Count:N0}/{Photos.Count:N0} photos · {FilteredPhotos.Count(photo => photo.Rating > 0 || photo.Partner?.Rating > 0):N0} rated";
     public string SendVisibleLabel => LanguageService.IsVietnamese ? $"Gửi {FilteredPhotos.Count:N0} tên đang hiện sang Lọc TXT" : $"Send {FilteredPhotos.Count:N0} visible names to TXT Filter";
     public string ExportVisibleNamesLabel => LanguageService.IsVietnamese ? $"Xuất {FilteredPhotos.Count:N0} tên đang hiện…" : $"Export {FilteredPhotos.Count:N0} visible filenames…";
     public string CopyVisibleRatedLabel
     {
         get
         {
-            var count = FilteredPhotos.Count(photo => photo.Rating > 0);
+            var count = FilteredPhotos.Count(photo => photo.Rating > 0 || photo.Partner?.Rating > 0);
             return LanguageService.IsVietnamese ? $"Chép {count:N0} ảnh đã Rating đang hiện…" : $"Copy {count:N0} visible rated photos…";
         }
     }
@@ -253,7 +255,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     public string PositionLabel => SelectedCount > 1 ? (LanguageService.IsVietnamese ? $"{CurrentPosition:N0} / {FilteredPhotos.Count:N0}  ·  đã chọn {SelectedCount:N0}" : $"{CurrentPosition:N0} / {FilteredPhotos.Count:N0}  ·  {SelectedCount:N0} selected") : $"{CurrentPosition:N0} / {FilteredPhotos.Count:N0}";
     public int SelectedCount { get => _selectedCount; private set { if (Set(ref _selectedCount, value)) Notify(nameof(PositionLabel)); } }
     public string RatingStars => CurrentPhoto?.Stars ?? "—";
-    public string CurrentName => CurrentPhoto?.Name ?? LanguageService.Text("No photo selected");
+    public string CurrentName => CurrentPhoto?.TileName ?? LanguageService.Text("No photo selected");
     public string CurrentPath => CurrentPhoto?.RelativePath ?? "";
     public string CurrentDetails => CurrentPhoto == null ? "" : $"{CurrentPhoto.Extension}  ·  {FormatSize(CurrentPhoto.Size)}  ·  {CurrentPhoto.LastWriteUtc.ToLocalTime():dd/MM/yyyy HH:mm}";
     public int PickCount => Photos.Count(p => p.Flag == ReviewFlag.Pick);
@@ -301,7 +303,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
             }
             // A new import is a new browsing context. A previous label/rating filter must not hide it.
             // Session restoration applies the saved filter again after import.
-            _filterIndex = 0; Notify(nameof(FilterIndex));
+            ResetQuery();
             Folder = displayFolder; _sourceInputs = sourceInputs; ApplyFilter();
             var cameraPart = cameraRatedCount > 0 ? $" · {cameraRatedCount:N0} rated in camera" : "";
             var warningPart = result.Warnings.Count > 0 ? $" · {result.Warnings.Count:N0} items could not be read" : "";
@@ -533,7 +535,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     }
     public void UpdateSelectionCount(int count) => SelectedCount = Math.Max(1, count);
     public async Task ExportRatedAsync(string destination)
-        => await ExportPhotosAsync(FilteredPhotos.Where(photo => photo.Rating > 0), destination, "filtered rated photos");
+        => await ExportPhotosAsync(FilteredPhotos.Where(photo => photo.Rating > 0 || photo.Partner?.Rating > 0), destination, "filtered rated photos");
 
     public async Task ExportSelectedAsync(IEnumerable<ReviewPhoto> photos)
     {
@@ -601,7 +603,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
             lock (_thumbnailSync) _thumbnailOrder.Clear();
             PreviewImage = null; CurrentPhoto = null; FilteredPhotos.Clear(); Photos.Clear();
             _undo.Clear(); UndoCommand.Refresh();
-            _sourceInputs = []; Folder = ""; _filterIndex = 0; _viewMode = 0;
+            _sourceInputs = []; Folder = ""; ResetQuery(); UpdateNumberSummary(); _viewMode = 0;
             Notify(nameof(FilterIndex)); Notify(nameof(ViewMode)); Notify(nameof(IsGrid)); Notify(nameof(IsLoupe)); NotifyCounts();
             Status = _session.Delete() ? "Cleared the current review session. Ratings and original files were preserved." : "Could not delete the review session file.";
         }
@@ -611,7 +613,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     private async Task ExportPhotosAsync(IEnumerable<ReviewPhoto> selection, string destination, string label)
     {
         if (Busy) return;
-        var rated = selection.Distinct().ToArray();
+        var rated = ExpandPairs(selection).Distinct().ToArray();
         if (rated.Length == 0) { Status = "No photos match the current filter and rating requirements."; return; }
         destination = Path.GetFullPath(destination);
         var source = Directory.Exists(Folder) ? Folder : Path.GetDirectoryName(rated[0].FullPath)!;
@@ -652,7 +654,10 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         index = (index + direction + FilteredPhotos.Count) % FilteredPhotos.Count;
         CurrentPhoto = FilteredPhotos[index];
     }
-    private ReviewPhoto[] ValidTargets(IEnumerable<ReviewPhoto> photos) => photos.Distinct().Where(Photos.Contains).ToArray();
+    private ReviewPhoto[] ValidTargets(IEnumerable<ReviewPhoto> photos) {
+        var members = Photos.ToHashSet();
+        return ExpandPairs(photos.Where(members.Contains)).Distinct().ToArray();
+    }
     private void Persist(IReadOnlyList<ReviewPhoto> photos)
     {
         try { _catalog.SetMany(photos); }
@@ -664,18 +669,19 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         NotifyCurrent(); NotifyCounts();
         // When filtering on the edited attribute, remove non-matching images and advance naturally.
         var current = CurrentPhoto;
-        if (photos.Any(photo => !MatchesFilter(photo))) ApplyFilter(current);
+        if (SortOrder == 2 || photos.Any(photo => !MatchesFilter(_hiddenPartners.Contains(photo) ? photo.Partner! : photo))) ApplyFilter(current);
     }
     private void ApplyFilter(ReviewPhoto? preferred = null)
     {
         var previous = preferred ?? CurrentPhoto;
-        FilteredPhotos.Clear();
-        foreach (var photo in Photos.Where(MatchesFilter)) FilteredPhotos.Add(photo);
+        _results.Replace(Query());
+        Notify(nameof(CurrentName));
+        UpdateNumberSummary();
         CurrentPhoto = previous != null && FilteredPhotos.Contains(previous) ? previous : FilteredPhotos.FirstOrDefault();
         NotifyCounts();
         _ = WarmThumbnailsAsync(FilteredPhotos.Take(24).ToArray(), _importCancellation?.Token ?? default);
     }
-    private bool MatchesFilter(ReviewPhoto photo) => FilterIndex switch
+    private bool MatchesMark(ReviewPhoto photo) => FilterIndex switch
     {
         1 => photo.Flag == ReviewFlag.Pick, 2 => photo.Rating >= 1, 3 => photo.Rating >= 3,
         4 => photo.Rating == 5, 5 => photo.Flag == ReviewFlag.Reject, 6 => photo.Rating == 0,
@@ -885,7 +891,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         PreviewMessage = LanguageService.Text(PreviewMessage);
         HistogramSummary = LanguageService.Text(HistogramSummary);
         HistogramAssessment = LanguageService.Text(HistogramAssessment);
-        foreach (var name in new[] { nameof(Filters), nameof(ExportPolicies), nameof(PreviewQualityOptions), nameof(RawPreviewModeOptions), nameof(OverlayPositionOptions), nameof(FolderName), nameof(InspectorReviewLabel), nameof(InspectorToolsLabel), nameof(FilmstripLabel), nameof(FilmstripHint), nameof(CopyFolderLabel), nameof(OpenFolderLabel), nameof(ThumbnailSizeLabel), nameof(VisibleScopeSummary), nameof(SendVisibleLabel), nameof(ExportVisibleNamesLabel), nameof(CopyVisibleRatedLabel), nameof(PositionLabel), nameof(CurrentName), nameof(CatalogSummary) }) Notify(name);
+        foreach (var name in new[] { nameof(Filters), nameof(FileKinds), nameof(SortOrders), nameof(NumberSummary), nameof(ExportPolicies), nameof(PreviewQualityOptions), nameof(RawPreviewModeOptions), nameof(OverlayPositionOptions), nameof(FolderName), nameof(InspectorReviewLabel), nameof(InspectorToolsLabel), nameof(FilmstripLabel), nameof(FilmstripHint), nameof(CopyFolderLabel), nameof(OpenFolderLabel), nameof(ThumbnailSizeLabel), nameof(VisibleScopeSummary), nameof(SendVisibleLabel), nameof(ExportVisibleNamesLabel), nameof(CopyVisibleRatedLabel), nameof(PositionLabel), nameof(CurrentName), nameof(CatalogSummary) }) Notify(name);
     }
     private void RefreshCommands() { foreach (var command in new[] { ImportCommand, PreviousCommand, NextCommand, RevealCommand, CopyNamesCommand, ExportNamesCommand, ExportRatedCommand, OpenExportCommand, CancelCommand, ClearPreviewCacheCommand, ClearSessionCommand, WindowsCacheCleanupCommand, UndoCommand, ShowAllCommand }) command.Refresh(); }
     private void Guard(Action action) { try { action(); } catch (Exception e) { Status = e.Message; _dialogs.ShowError(e.Message); } }
