@@ -10,6 +10,8 @@ namespace PhotoFileFilter.Shared.Services;
 public interface IDialogService
 {
     string? SelectTextFile();
+    string? SelectExcelFile() => SelectTextFile();
+    string? SelectTxtOnlyFile() => SelectTextFile();
     string[]? SelectReviewSources(string? initialFolder);
     string? SelectFolder(string title);
     string? SaveReport();
@@ -29,7 +31,26 @@ public sealed class DialogService : IDialogService
 {
     public string? SelectTextFile()
     {
-        var dialog = new OpenFileDialog { Title = LanguageService.Text("Choose a filename list"), Filter = LanguageService.IsVietnamese ? "Danh sách TXT (*.txt)|*.txt" : "TXT list (*.txt)|*.txt", CheckFileExists = true };
+        var filter = LanguageService.IsVietnamese
+            ? "Danh sách hỗ trợ (*.txt;*.xlsx;*.xls)|*.txt;*.xlsx;*.xls|File Excel (*.xlsx;*.xls)|*.xlsx;*.xls|Danh sách TXT (*.txt)|*.txt|Tất cả file (*.*)|*.*"
+            : "Supported lists (*.txt;*.xlsx;*.xls)|*.txt;*.xlsx;*.xls|Excel files (*.xlsx;*.xls)|*.xlsx;*.xls|TXT list (*.txt)|*.txt|All files (*.*)|*.*";
+        var dialog = new OpenFileDialog { Title = LanguageService.Text("Choose a filename list"), Filter = filter, CheckFileExists = true };
+        return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+    }
+    public string? SelectExcelFile()
+    {
+        var filter = LanguageService.IsVietnamese
+            ? "File Excel (*.xlsx;*.xls;*.xlsb)|*.xlsx;*.xls;*.xlsb|Tất cả file (*.*)|*.*"
+            : "Excel files (*.xlsx;*.xls;*.xlsb)|*.xlsx;*.xls;*.xlsb|All files (*.*)|*.*";
+        var dialog = new OpenFileDialog { Title = LanguageService.Text("Choose an Excel filename list"), Filter = filter, CheckFileExists = true };
+        return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
+    }
+    public string? SelectTxtOnlyFile()
+    {
+        var filter = LanguageService.IsVietnamese
+            ? "Danh sách TXT (*.txt)|*.txt|Tất cả file (*.*)|*.*"
+            : "TXT list (*.txt)|*.txt|All files (*.*)|*.*";
+        var dialog = new OpenFileDialog { Title = LanguageService.Text("Choose a text filename list"), Filter = filter, CheckFileExists = true };
         return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FileName : null;
     }
     public string[]? SelectReviewSources(string? initialFolder)

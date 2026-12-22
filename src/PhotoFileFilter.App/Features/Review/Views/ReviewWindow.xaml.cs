@@ -25,6 +25,7 @@ public partial class ReviewWindow : Window
     private bool _zenMode;
     private bool _languageReady;
     private GridLength _navigatorWidth = new(240), _ratingWidth = new(255);
+    private readonly Dictionary<FrameworkElement, CancellationTokenSource> _tileThumbRequests = [];
 
     public ReviewWindow() : this(null, null) { }
 
@@ -44,17 +45,64 @@ public partial class ReviewWindow : Window
         Width = Math.Min(Width, SystemParameters.WorkArea.Width); Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Loaded += async (_, _) =>
         {
-            LanguageService.Apply(this); _languageReady = true;
+            _languageReady = true;
             if (_initialFolder != null) await _viewModel.ImportAsync(_initialFolder);
             else await _viewModel.RestoreSessionAsync();
             if (_viewModel.StartWithPanelsHidden && !_zenMode) ToggleZenMode();
         };
         Closed += (_, _) =>
         {
+            foreach (var cts in _tileThumbRequests.Values) { cts.Cancel(); cts.Dispose(); }
+            _tileThumbRequests.Clear();
             _viewModel.Dispose();
             _filterView?.SaveSettings();
         };
     }
+
+    private void OnCompare(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Busy) return;
+        if (HelpOverlay.Visibility == Visibility.Visible) HideHelpPopup();
+        var selection = ReviewTargets();
+        if (selection.Length is < 2 or > 4)
+        {
+            MessageBox.Show(this, LanguageService.Text("Select 2–4 photos in Grid with Ctrl or Shift."), LanguageService.Text("Compare photos"));
+            return;
+        }
+        var window = new CompareWindow(selection) { Owner = this };
+        window.ShowDialog();
+        if (window.Choice is { } choice)
+        {
+            GridPhotos.UnselectAll();
+            _viewModel.SelectAndLoupe(choice);
+        }
+    }
+
+    private async void OnJpeg(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Busy) return;
+        var selection = ReviewTargets();
+        if (selection.Length == 0)
+        {
+            MessageBox.Show(this, LanguageService.Text("No photo selected"), LanguageService.Text("Export selected JPEGs…"));
+            return;
+        }
+        if (HelpOverlay.Visibility == Visibility.Visible) HideHelpPopup();
+        await _viewModel.DeliverJpegAsync(selection);
+    }
+
+    private void OnClientNumbers(object sender, RoutedEventArgs e)
+    {
+        if (HelpOverlay.Visibility == Visibility.Visible) HideHelpPopup();
+        if (_zenMode) ToggleZenMode();
+        FindPhotosPanel.IsExpanded = true;
+        FindPhotosPanel.UpdateLayout();
+        ClientNumbers.BringIntoView();
+        ClientNumbers.Focus();
+        ClientNumbers.SelectAll();
+    }
+
+    private void OnCopyMissing(object sender, RoutedEventArgs e) => _viewModel.CopyMissing();
 
     private void OnReviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -65,8 +113,28 @@ public partial class ReviewWindow : Window
         }
         if (HelpOverlay.Visibility == Visibility.Visible)
         {
-            if (e.Key == Key.Escape || MatchesShortcut(e, _viewModel.HelpShortcut)) HideHelpPopup();
+            if (e.Key == Key.Escape || MatchesShortcut(e, _viewModel.HelpShortcut))
+            {
+                HideHelpPopup();
+                e.Handled = true;
+            }
+            // Let the guide handle scrolling, Tab and button activation.
+            return;
+        }
+        if (FilterHost.Visibility != Visibility.Visible && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.L)
+        {
+            OnClientNumbers(sender, e);
             e.Handled = true; return;
+        }
+        if (e.OriginalSource is TextBox && FilterHost.Visibility != Visibility.Visible)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (_viewModel.IsGrid) GridPhotos.Focus(); else Focus();
+                e.Handled = true;
+            }
+            else if (MatchesShortcut(e, _viewModel.HelpShortcut)) { ShowHelpPopup(); e.Handled = true; }
+            return;
         }
         var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (control && e.Key == Key.D1)
@@ -93,6 +161,18 @@ public partial class ReviewWindow : Window
             return;
         }
         if (e.OriginalSource is TextBox or ComboBox) return;
+        if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.C)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OnCompare(sender, e);
+            return;
+        }
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OnJpeg(sender, e);
+            return;
+        }
         if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
         {
             if (!e.IsRepeat) _viewModel.ViewMode = _viewModel.IsGrid ? 1 : 0;
@@ -292,28 +372,23 @@ public partial class ReviewWindow : Window
     }
     private void OnShowHelp(object sender, RoutedEventArgs e) => ShowHelpPopup();
     private void OnCloseHelp(object sender, RoutedEventArgs e) => HideHelpPopup();
-    public void ShowHelpPopup() { SettingsOverlay.Visibility = Visibility.Collapsed; HelpOverlay.Visibility = Visibility.Visible; HelpOverlay.Focus(); }
+    public void ShowHelpPopup()
+    {
+        SettingsOverlay.Visibility = Visibility.Collapsed;
+        HelpOverlay.Visibility = Visibility.Visible;
+        GuideScroll.ScrollToTop();
+        GuideScroll.Focus();
+    }
     private void HideHelpPopup() { HelpOverlay.Visibility = Visibility.Collapsed; Focus(); }
     private void OnShowSettings(object sender, RoutedEventArgs e) { HelpOverlay.Visibility = Visibility.Collapsed; SettingsOverlay.Visibility = Visibility.Visible; SettingsOverlay.Focus(); }
     private void OnCloseSettings(object sender, RoutedEventArgs e) => HideSettingsPopup();
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_languageReady || LanguageCombo.SelectedValue is not string language || language == LanguageService.CurrentLanguage) return;
-        var vietnamese = language == LanguageService.Vietnamese;
-        var message = vietnamese
-            ? "Chuyển giao diện sang Tiếng Việt?\n\nỨng dụng sẽ lưu phiên hiện tại và tự khởi động lại để áp dụng ngôn ngữ."
-            : "Switch the interface to English?\n\nThe app will save the current session and restart to apply the language.";
-        var title = vietnamese ? "Xác nhận đổi ngôn ngữ" : "Confirm Language Change";
-        if (MessageBox.Show(this, message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK)
-        {
-            _viewModel.SaveSessionNow();
-            _filterView?.SaveSettings();
-            LanguageService.Set(language); LanguageService.Restart();
-        }
-        else
-        {
-            _languageReady = false; LanguageCombo.SelectedValue = LanguageService.CurrentLanguage; _languageReady = true;
-        }
+        LanguageService.Set(language);
+        _viewModel.RefreshLanguage();
+        _filterView?.RefreshLanguage();
+        Title = FilterHost.Visibility == Visibility.Visible ? AppInfo.FilterTitle : AppInfo.ReviewTitle;
     }
     private void OnResetSettings(object sender, RoutedEventArgs e) => _viewModel.ResetPreferences();
     private void HideSettingsPopup() { SettingsOverlay.Visibility = Visibility.Collapsed; Focus(); }
@@ -341,7 +416,36 @@ public partial class ReviewWindow : Window
     }
     private async void OnPhotoTileLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ReviewPhoto photo }) await _viewModel.RequestThumbnailAsync(photo);
+        if (sender is not FrameworkElement { DataContext: ReviewPhoto photo } element || photo.Thumbnail != null) return;
+        CancelTileRequest(element);
+        var cts = new CancellationTokenSource();
+        _tileThumbRequests[element] = cts;
+        try
+        {
+            await _viewModel.RequestThumbnailAsync(photo, cts.Token);
+        }
+        finally
+        {
+            if (_tileThumbRequests.TryGetValue(element, out var current) && ReferenceEquals(current, cts))
+            {
+                _tileThumbRequests.Remove(element);
+                cts.Dispose();
+            }
+        }
+    }
+
+    private void OnPhotoTileUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element) CancelTileRequest(element);
+    }
+
+    private void CancelTileRequest(FrameworkElement element)
+    {
+        if (_tileThumbRequests.Remove(element, out var cts))
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
     }
     private void OnGridDoubleClick(object sender, MouseButtonEventArgs e) { if (GridPhotos.SelectedItem is ReviewPhoto photo) _viewModel.SelectAndLoupe(photo); }
     private void OnFilmstripSelectionChanged(object sender, SelectionChangedEventArgs e) { if (Filmstrip.SelectedItem != null) Filmstrip.ScrollIntoView(Filmstrip.SelectedItem); }

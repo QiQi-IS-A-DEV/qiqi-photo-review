@@ -1,4 +1,5 @@
 using System.IO;
+using PhotoFileFilter.Core;
 
 namespace PhotoFileFilter.Shared.Services;
 
@@ -26,8 +27,7 @@ internal sealed class PreviewCache(int capacity, long byteLimit)
     public void Add(string key, PreviewResult result)
     {
         if (result.Image is not { IsFrozen: true } image) return;
-        // Allow for transformed decoder backing storage as well as rendered pixels.
-        var bytes = (long)image.PixelWidth * image.PixelHeight * Math.Max(8, (image.Format.BitsPerPixel + 7) / 8);
+        var bytes = (long)image.PixelWidth * image.PixelHeight * Math.Max(4, (image.Format.BitsPerPixel + 7) / 8);
         if (bytes > byteLimit || capacity <= 0) return;
         lock (_gate)
         {
@@ -41,11 +41,79 @@ internal sealed class PreviewCache(int capacity, long byteLimit)
     }
 }
 
+// Lightweight LRU cache of parsed RAW embedded-JPEG byte offsets so switching from Grid to Loupe/Zoom
+// seeks straight to the target JPEG slice without re-parsing CR3 moov or TIFF IFD headers.
+internal sealed class RawIndexCache(int capacity = 2048)
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<string, LinkedListNode<(string Key, RawPreviewIndex Index)>> _map = new(StringComparer.Ordinal);
+    private readonly LinkedList<(string Key, RawPreviewIndex Index)> _order = new();
+
+    public bool TryGet(string stamp, out RawPreviewIndex index)
+    {
+        lock (_gate)
+        {
+            if (_map.TryGetValue(stamp, out var node))
+            {
+                _order.Remove(node);
+                _order.AddFirst(node);
+                index = node.Value.Index;
+                return true;
+            }
+            index = null!;
+            return false;
+        }
+    }
+
+    public void Set(string stamp, RawPreviewIndex index)
+    {
+        if (capacity <= 0) return;
+        lock (_gate)
+        {
+            if (_map.TryGetValue(stamp, out var existing))
+            {
+                _order.Remove(existing);
+                existing.Value = (stamp, index);
+                _order.AddFirst(existing);
+                return;
+            }
+            while (_order.Count >= capacity)
+            {
+                var last = _order.Last!;
+                _map.Remove(last.Value.Key);
+                _order.RemoveLast();
+            }
+            var node = _order.AddFirst((stamp, index));
+            _map[stamp] = node;
+        }
+    }
+}
+
 internal sealed class JpegCompanionIndex
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _directories = new(StringComparer.OrdinalIgnoreCase);
     private sealed record Entry(DateTime Stamp, DateTime Built, Dictionary<string, string[]> Files);
+
+    public bool TryFindIfFresh(string path, out string[] companions)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            lock (_gate)
+            {
+                if (_directories.TryGetValue(directory, out var entry) &&
+                    Directory.GetLastWriteTimeUtc(directory) == entry.Stamp)
+                {
+                    companions = entry.Files.GetValueOrDefault(Path.GetFileNameWithoutExtension(path)) ?? [];
+                    return true;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        companions = [];
+        return false;
+    }
 
     public string[] Find(string path, CancellationToken token)
     {

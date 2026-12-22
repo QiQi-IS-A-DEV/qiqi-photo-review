@@ -32,7 +32,7 @@ public sealed class ReviewCatalogService(string? filePath = null)
             foreach (var photo in photos)
             {
                 var key = Path.GetFullPath(photo.FullPath);
-                if (photo.Rating == 0 && photo.Flag == ReviewFlag.None && photo.ColorLabel == ReviewColor.None && photo.Rotation == 0) _marks!.Remove(key);
+                if (photo.CameraRating == 0 && photo.Rating == 0 && photo.Flag == ReviewFlag.None && photo.ColorLabel == ReviewColor.None && photo.Rotation == 0) _marks!.Remove(key);
                 else _marks![key] = new(photo.Rating, photo.Flag, photo.Size, photo.LastWriteUtc, photo.ColorLabel, photo.Rotation);
             }
             Save();

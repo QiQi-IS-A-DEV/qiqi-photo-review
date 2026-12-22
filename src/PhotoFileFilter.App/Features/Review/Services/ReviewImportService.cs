@@ -1,4 +1,5 @@
 using System.IO;
+using PhotoFileFilter.Core;
 using PhotoFileFilter.Features.Review.Models;
 
 namespace PhotoFileFilter.Features.Review.Services;
@@ -91,7 +92,8 @@ public sealed class ReviewImportService
             path = Path.GetFullPath(path);
             if (!seen.Add(path)) return;
             var info = new FileInfo(path);
-            photos.Add(new(path, root, info.Length, info.LastWriteTimeUtc));
+            var cameraRating = PhotoRatingReader.ReadRating(path);
+            photos.Add(new(path, root, info.Length, info.LastWriteTimeUtc, cameraRating));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warnings.Add($"{path}: {e.Message}"); }
     }

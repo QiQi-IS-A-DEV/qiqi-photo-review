@@ -16,7 +16,7 @@ public sealed class ReviewPhoto : INotifyPropertyChanged
     private BitmapSource? _thumbnail;
     private int _rotation;
 
-    public ReviewPhoto(string fullPath, string root, long size, DateTime lastWriteUtc)
+    public ReviewPhoto(string fullPath, string root, long size, DateTime lastWriteUtc, int cameraRating = 0)
     {
         FullPath = fullPath;
         RelativePath = Path.GetRelativePath(root, fullPath);
@@ -24,14 +24,27 @@ public sealed class ReviewPhoto : INotifyPropertyChanged
         Extension = Path.GetExtension(fullPath).TrimStart('.').ToUpperInvariant();
         Size = size;
         LastWriteUtc = lastWriteUtc;
+        CameraRating = Math.Clamp(cameraRating, 0, 5);
     }
 
     public string FullPath { get; }
     public string RelativePath { get; }
     public string Name { get; }
     public string Extension { get; }
+    public bool IsJpeg => Extension is "JPEG" or "JPG";
+    public bool IsRaw => !IsJpeg && Extension is not ("HEIC" or "TIF" or "TIFF" or "PNG" or "WEBP");
+    public int? Number => Core.CustomerNumbers.Suffix(Name);
+    private ReviewPhoto? _partner;
+    public ReviewPhoto? Partner
+    {
+        get => _partner;
+        internal set { if (Set(ref _partner, value)) Notify(nameof(TileName)); }
+    }
+    public string TileName => Partner == null ? Name : $"{Name} + {Partner.Extension}";
     public long Size { get; }
     public DateTime LastWriteUtc { get; }
+    public int CameraRating { get; }
+    public bool HasCameraRating => CameraRating > 0;
     public int Rating { get => _rating; set { value = Math.Clamp(value, 0, 5); if (Set(ref _rating, value)) { Notify(nameof(Stars)); Notify(nameof(RatingLabel)); } } }
     public ReviewFlag Flag { get => _flag; set { if (Set(ref _flag, value)) { Notify(nameof(IsPicked)); Notify(nameof(IsRejected)); Notify(nameof(FlagLabel)); } } }
     public ReviewColor ColorLabel { get => _color; set { if (Set(ref _color, value)) { Notify(nameof(ColorLabelName)); Notify(nameof(ColorHex)); Notify(nameof(ColorBackgroundHex)); Notify(nameof(TileTextHex)); } } }

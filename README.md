@@ -4,7 +4,7 @@
   <img src="src/PhotoFileFilter.App/Assets/qiqistudio_nobackground.png" alt="QiQi Studio" width="120" />
 </p>
 
-Ứng dụng desktop dành cho photographer trên Windows, hỗ trợ **import, review, chấm điểm, gắn nhãn màu và lọc ảnh RAW theo danh sách TXT**.
+Ứng dụng desktop dành cho photographer trên Windows, hỗ trợ **import, review, chấm điểm, gắn nhãn màu và lọc ảnh RAW theo danh sách TXT hoặc Excel**.
 
 QiQi Photo Review tập trung vào quy trình thực tế sau buổi chụp:
 
@@ -13,7 +13,7 @@ QiQi Photo Review tập trung vào quy trình thực tế sau buổi chụp:
 3. Xuất danh sách tên ảnh đã chọn hoặc chuyển trực tiếp sang màn hình lọc TXT.
 4. Tìm các file RAW cùng tên và sao chép chúng vào một thư mục riêng để chỉnh sửa.
 
-Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc **English**. Có thể đổi lại trong **Cài đặt / Settings**; ứng dụng sẽ xác nhận, lưu phiên và tự khởi động lại để áp dụng đồng bộ.
+Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc **English**. Có thể đổi lại trong **Cài đặt / Settings**; toàn bộ giao diện đang mở cập nhật ngay và không cần khởi động lại.
 
 > Ứng dụng không chỉnh sửa, di chuyển hoặc xóa ảnh gốc. Rating, nhãn màu và góc xoay chỉ được lưu trong dữ liệu cục bộ của ứng dụng.
 
@@ -67,7 +67,7 @@ Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc
 - Có chế độ ẩn hai bảng bên để dành thêm không gian xem ảnh.
 - Cho phép tùy chỉnh độ phân giải preview, bước zoom, vị trí thông báo và một số phím tắt.
 - Trong **Cài đặt → Chất lượng preview**, chọn 1.200, 1.800, 2.400, 3.600, 4.800 px hoặc **Original · Độ phân giải gốc**. Thay đổi được áp dụng ngay trên ảnh đang xem.
-- Tùy chọn **Tải độ phân giải gốc khi zoom** tự nạp ảnh đầy đủ khi zoom trong Loupe và về mức đã chọn khi trở lại Fit. App giữ tối đa 5 preview gần nhất trong ngân sách cache 192 MiB ước tính; ảnh vượt ngân sách không được giữ trong cache, còn thumbnail vẫn nhỏ.
+- Tùy chọn **Tải độ phân giải gốc khi zoom** tự nạp ảnh đầy đủ khi zoom trong Loupe và về mức đã chọn khi trở lại Fit. Mỗi PreviewService mặc định giữ tối đa 16 preview trong ngân sách cache 320 MiB ước tính; ảnh vượt ngân sách không được giữ trong cache, còn thumbnail vẫn nhỏ.
 - Dòng thông tin dưới ảnh cho biết kích thước pixel và nguồn preview thực tế; Original dùng nhiều RAM hơn. Mức zoom được tính theo Fit, không phải tỷ lệ pixel 1:1.
 
 ### Lọc RAW theo danh sách TXT
@@ -83,6 +83,7 @@ Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc
 - Ba cách xử lý khi trùng tên: tự đổi tên, bỏ qua hoặc thay thế file đích.
 - Xuất báo cáo TXT sau khi đối chiếu và sao chép.
 - Khi sao chép, hiển thị tiến độ theo byte, tốc độ MiB/s và thời gian còn lại ước tính.
+- Có thể **Tạm dừng / Tiếp tục** trong lúc sao chép. File đang ghi chỉ dùng tên tạm; các file hoàn tất được giữ làm checkpoint và mỗi file còn lại được kiểm tra lại trước khi tiếp tục.
 - Nút **Clear session** trên header xóa đường dẫn và kết quả hiện tại nhưng không thay đổi file TXT hoặc ảnh gốc.
 
 ## Phím tắt Review
@@ -95,6 +96,9 @@ Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc
 | `6`–`9` / `T` | Gắn nhãn đỏ / vàng / xanh lá / xanh dương / tím |
 | `*` | Xóa nhãn màu |
 | `P` / `X` / `U` | Pick / Reject / bỏ cờ |
+| `Ctrl + Shift + L` | Mở ô số khách chọn, kể cả khi bảng bên đang ẩn. Nhấn Esc để rời ô nhập. |
+| `C` | So sánh 2–4 ảnh đã chọn trong Grid. Nhấn C hoặc Esc để đóng. |
+| `Ctrl + Shift + S` | Xuất JPEG từ các ô đã chọn hoặc ảnh hiện tại trong Loupe |
 | `G` / `E` | Mở Grid / Loupe |
 | `Space` | Chuyển giữa Grid và Loupe |
 | `Ctrl + [` / `Ctrl + ]` | Xoay trái / phải 90° |
@@ -151,11 +155,12 @@ dotnet run --project src/PhotoFileFilter.App/PhotoFileFilter.App.csproj
 ## Build và kiểm thử
 
 ```powershell
-dotnet build PhotoFileFilter.sln -c Release
-dotnet run --project tests/PhotoFileFilter.Tests/PhotoFileFilter.Tests.csproj -c Release
+./scripts/Verify.ps1
 ```
 
-Bộ kiểm thử hiện gồm **226 kiểm tra**, bao phủ parser TXT, quét thư mục, bảo vệ ảnh gốc, chính sách trùng tên, tiến độ copy theo byte, session Review và TXT Filter, chuyển ngôn ngữ, hướng dẫn sử dụng, rating, năm nhãn màu, export, Quick Preview, virtualization, xoay, zoom, preview, histogram và bố cục WPF.
+Bộ kiểm thử hiện gồm **233 kiểm tra**, bao phủ parser TXT, quét thư mục, bảo vệ ảnh gốc, chính sách trùng tên, tạm dừng/tiếp tục và tiến độ copy theo byte, session Review và TXT Filter, chuyển ngôn ngữ trực tiếp, semantic theme, hướng dẫn sử dụng, rating, năm nhãn màu, export, Quick Preview, virtualization, xoay, zoom, preview, histogram và bố cục WPF.
+
+GitHub Actions chạy cùng quy trình trên Windows cho mọi pull request vào `main` và các nhánh `phase-*`. Nếu kiểm tra giao diện thất bại, ảnh render được tải lên dưới dạng CI artifact để chẩn đoán.
 
 ## Đóng gói bản portable
 
@@ -225,6 +230,63 @@ publish.ps1                         Đóng gói portable Windows x64
 Xem [bản đồ kiến trúc và quy tắc đặt file](docs/PROJECT-STRUCTURE.md) trước khi thêm tính năng. Hướng dẫn gửi thay đổi nằm trong [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Phiên bản hiện tại
+
+**1.36.1 — Hướng dẫn phím tắt tương tác**
+
+- Bấm trực tiếp các nút Ctrl+Shift+L, C và Ctrl+Shift+S trong Hướng dẫn hoặc Công cụ. Phím tùy chỉnh cập nhật trên thanh công cụ và trong hướng dẫn.
+
+**1.36.0 — Lọc, so sánh và bàn giao ảnh**
+
+- Phase 13 lưu bản 1.33 có sẵn. Phase 14 thêm tìm tên, loại file, sắp xếp và Ctrl+Shift+L để dán số cuối tên ảnh (ví dụ 12, 24, 30–35). Số thiếu tính trong kết quả lọc. Trùng số giữa nhiều thư mục sẽ hiện tất cả.
+- Chọn Gộp RAW + JPEG để ghép đúng một RAW và một JPEG cùng thư mục, cùng tên gốc. Ô hiển thị sao của JPEG. Chấm điểm, gắn cờ, xoay và sao chép tác động cả cặp. Bộ lọc tìm kiếm mới chỉ dùng trong phiên hiện tại.
+- Phase 15: giữ Ctrl chọn 2–4 ô trong Grid rồi nhấn C. Lăn chuột và kéo đồng bộ trên bản xem trước tối đa 2400 px. Nhấp đúp để về Fit; bấm tên để chọn ảnh; Esc để quay lại.
+- Ctrl+Shift+S xuất một JPEG cho mỗi ô đã chọn (Loupe: ảnh hiện tại). Chọn cạnh dài và chất lượng trong phần bàn giao. JPEG dùng pixel preview, không kèm metadata, không thay thế chuyển đổi RAW chuyên dụng. File trùng tên được thêm số.
+- Phase 16: giới hạn chung 512 thumbnail cho Grid và Loupe. Chạy `.\publish.ps1 -Lite` nếu máy có .NET 8 Desktop Runtime x64 hoặc `.\publish.ps1` cho bản độc lập.
+- Kiểm duyệt trên ảnh thật: thử thư mục cùng số khác máy, các cặp có sao khác nhau, so sánh mắt ở 200%, xuất JPEG dọc và hủy giữa lô trên ổ ngoài. Chưa đo RAM tổng hay tốc độ trên thư viện RAW thực tế.
+
+**1.33.0 — tăng tốc đọc preview RAW tức thì như JPEG**
+
+- Tách trực tiếp ảnh JPEG nhúng trong file RAW bằng C# thuần không cần chờ Windows RAW codec (tối ưu sâu cho Canon CR3/CR2, hỗ trợ đầy đủ Nikon NEF, Sony ARW, Fujifilm RAF, Olympus ORF, Panasonic RW2 và DNG).
+- Tự chọn đúng kích thước preview theo ngữ cảnh: dùng `PRVW` nhẹ cho Grid thumbnail/xem nhanh và JPEG full-res nhúng cho Loupe/Zoom; giữ đúng hướng ảnh dọc EXIF/CMT1.
+- Bổ sung 3 chế độ đọc preview RAW trong Cài đặt (**Nhanh — Preview nhúng**, **Thông minh — Nhanh ở Fit, giải mã RAW khi zoom**, **Đầy đủ — Windows RAW codec**).
+- Thêm đọc trước ảnh kế tiếp (prefetch theo hướng lật ảnh), hiển thị tức thì 0 ms khi trúng cache, tăng bộ nhớ đệm lên 16 ảnh / 320 MiB và ưu tiên nạp thumbnail đang hiển thị trong Grid (áp dụng cho cả Review và Quick Preview của Lọc TXT/Excel).
+
+**1.32.0 — cải tiến giao diện trực quan và nâng cao khả năng đọc**
+
+- Chuẩn hóa kiểu chữ và khoảng cách: Chuyển các nhãn ALL CAPS thành Title Case dễ đọc; nâng cỡ chữ chú thích tối thiểu lên 11px; chuẩn hóa bo góc 6–8px và lưới khoảng cách đồng bộ.
+- Tối ưu Bước 01 với Smart File Card hợp nhất: Dropzone trực quan khi chưa nạp file kèm 2 nút chọn nhanh bảng tính Excel và file TXT; hiển thị thẻ file đang chọn gọn gàng kèm huy hiệu định dạng [EXCEL] / [TXT] và nút đổi file.
+- Tái cấu trúc thanh Header 3 khối cân đối: Khối nhận diện thương hiệu bên trái, bộ chuyển không gian làm việc Review / Filter dạng Segmented Control ở trung tâm, khối huy hiệu và công cụ tiện ích ở bên phải.
+- Nâng cấp thẻ thống kê KPI & bảng kết quả: Màu nền dịu mắt với viền tinh tế, số liệu hiển thị lớn và sắc nét, bảng danh sách có chiều cao dòng 32px thoải mái, dễ quét mắt.
+
+**1.31.0 — lọc danh sách Excel và nâng cấp giao diện**
+
+- Bổ sung tính năng lọc ảnh trực tiếp từ file bảng tính Excel (.xlsx, .xls, .xlsb) song song với file .txt.
+- Tự động nhận diện cột chứa tên file ảnh (gợi ý nhãn (Được đề xuất)), cho phép chọn sheet bất kỳ trong workbook nhiều sheet và hỗ trợ tùy chọn bỏ qua dòng tiêu đề.
+- Nâng cấp giao diện trực quan tại Bước 01: bổ sung nút chọn nhanh 📊 Chọn file Excel (.xlsx)… và 📄 Chọn file TXT (.txt)…, huy hiệu định dạng file [EXCEL] xanh lá và [TXT] xanh dương, thẻ cấu hình Excel chuyên dụng, tiêu đề và tab hiển thị đầy đủ hỗ trợ cả hai định dạng TXT & Excel.
+
+**1.30.0 — open-source quality**
+
+- Bổ sung GitHub Actions cho restore, Release build và toàn bộ WPF regression suite trên Windows.
+- Thêm `Verify.ps1`, cấu hình SDK, deterministic build, warnings-as-errors và quy ước `.editorconfig`.
+- Bổ sung pull-request template, Dependabot, chính sách bảo mật và release checklist.
+
+**1.29.0 — semantic theme**
+
+- Thay các khóa màu theo mã hex bằng token có ý nghĩa như `AppBackground`, `FieldBackground`, `SelectionBackground` và `WarningText`.
+- Khai báo palette sáng/tối rõ ràng trong một nơi, không còn suy diễn theme từ tên khóa màu.
+- Gom các màu riêng của workspace Review thành nhóm resource có tên để dễ đổi giao diện và bàn giao.
+
+**1.28.0 — tạm dừng và tiếp tục sao chép**
+
+- Thêm nút Pause/Resume vào thanh thao tác của TXT Filter khi đang copy.
+- Giữ các file đã hoàn tất như checkpoint; file đang ghi vẫn là file tạm và được dọn khi hủy.
+- Kiểm tra lại kích thước và thời gian sửa của từng nguồn sau khi tiếp tục để tránh chép dữ liệu đã thay đổi.
+
+**1.27.0 — chuyển ngôn ngữ trực tiếp**
+
+- Chuyển qua lại giữa Tiếng Việt và English ngay trong Settings mà không khởi động lại app.
+- Giao diện tĩnh dùng binding bản địa hóa, không còn duyệt và thay chữ trong cây WPF.
+- Đồng bộ lại nhãn động của Review, TXT Filter, Quick Preview và tiêu đề cửa sổ khi đổi ngôn ngữ.
 
 **1.26.0 — chuẩn hóa cấu trúc dự án open source**
 

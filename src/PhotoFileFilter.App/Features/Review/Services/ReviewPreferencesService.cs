@@ -21,7 +21,8 @@ public sealed record ReviewPreferences(
     bool FullResolutionOnZoom = true,
     int ThumbnailSize = 166,
     bool ShowFilmstrip = true,
-    int FilmstripHeight = 124);
+    int FilmstripHeight = 124,
+    int RawPreviewMode = 0);
 
 public sealed class ReviewPreferencesService(string? filePath = null)
 {

@@ -10,9 +10,12 @@ public partial class PreviewWindow : Window
     private PhotoFile[] _files = [];
     private int _index;
     private bool _closed;
+    private int _lastDirection = 1;
     private CancellationTokenSource? _cancellation;
+    private CancellationTokenSource? _prefetchCancellation;
     private readonly PreviewService _preview = new();
     private readonly SemaphoreSlim _decodeGate = new(1, 1);
+    private readonly SemaphoreSlim _prefetchGate = new(1, 1);
     private Point? _panStart;
     private Point _panOrigin;
     public PhotoFile CurrentFile => _files[_index];
@@ -22,15 +25,11 @@ public partial class PreviewWindow : Window
     public PreviewWindow(PhotoFile file, IReadOnlyList<PhotoFile>? files = null)
     {
         InitializeComponent();
-        LanguageService.Apply(this);
-        PreviewHelp.Text = LanguageService.IsVietnamese ? "← / → đổi ảnh · Con lăn zoom · Kéo để di chuyển · R xoay · Esc đóng" : "← / → browse · Wheel to zoom · Drag to pan · R rotate · Esc close";
-        FitButton.Content = LanguageService.IsVietnamese ? "Vừa khung" : "Fit";
-        RotateButton.Content = LanguageService.IsVietnamese ? "Xoay 90°" : "Rotate 90°";
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         SetFiles(file, files);
         Loaded += async (_, _) => await LoadAsync();
-        Closed += (_, _) => { _closed = true; _cancellation?.Cancel(); _cancellation?.Dispose(); _preview.ClearCache(); };
+        Closed += (_, _) => { _closed = true; _cancellation?.Cancel(); _cancellation?.Dispose(); _prefetchCancellation?.Cancel(); _prefetchCancellation?.Dispose(); _preview.ClearCache(); };
     }
     public void SetFiles(PhotoFile file, IReadOnlyList<PhotoFile>? files)
     {
@@ -43,6 +42,7 @@ public partial class PreviewWindow : Window
     public void Navigate(int direction)
     {
         if (_files.Length < 2 || _closed) return;
+        _lastDirection = direction < 0 ? -1 : 1;
         _index = (_index + Math.Sign(direction) + _files.Length) % _files.Length;
         ResetView(); UpdateLabels(); _ = LoadAsync();
     }
@@ -57,9 +57,18 @@ public partial class PreviewWindow : Window
     {
         if (_closed) return;
         _cancellation?.Cancel(); _cancellation?.Dispose(); _cancellation = new();
+        _prefetchCancellation?.Cancel();
         var token = _cancellation.Token;
         var file = CurrentFile;
-        var edge = Zoom > 1 ? 0 : 2400;
+        var isZoom = Zoom > 1;
+        var edge = isZoom ? 0 : 2400;
+        if (_preview.TryGetCached(file.FullPath, edge, RawPreviewMode.FastEmbedded, isZoom, out var cached) && cached.Image != null)
+        {
+            PreviewImage.Source = cached.Image;
+            PreviewDescription.Text = cached.Description;
+            SchedulePrefetch();
+            return;
+        }
         PreviewImage.Source = null;
         PreviewDescription.Text = LanguageService.Text("Loading preview…");
         try
@@ -67,14 +76,37 @@ public partial class PreviewWindow : Window
             var result = await Task.Run(async () =>
             {
                 await _decodeGate.WaitAsync(token);
-                try { return _preview.Load(file.FullPath, token, edge); }
+                try { return _preview.Load(file.FullPath, token, edge, RawPreviewMode.FastEmbedded, isZoom); }
                 finally { _decodeGate.Release(); }
             }, token);
             if (token.IsCancellationRequested || _closed || CurrentFile != file) return;
             PreviewImage.Source = result.Image; PreviewDescription.Text = result.Description;
+            SchedulePrefetch();
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { if (!token.IsCancellationRequested && !_closed) PreviewDescription.Text = error.Message; }
+    }
+
+    private void SchedulePrefetch()
+    {
+        if (_closed || _files.Length < 2) return;
+        var dir = _lastDirection >= 0 ? 1 : -1;
+        var nextPath = _files[(_index + dir + _files.Length) % _files.Length].FullPath;
+        _prefetchCancellation?.Cancel(); _prefetchCancellation?.Dispose();
+        var cts = _prefetchCancellation = new();
+        var token = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(40, token);
+                await _prefetchGate.WaitAsync(token);
+                try { if (!_closed) _preview.Prefetch(nextPath, token, 2400, RawPreviewMode.FastEmbedded); }
+                finally { _prefetchGate.Release(); }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException) { }
+        }, token);
     }
     public void ZoomBy(int direction, double anchorX = 0, double anchorY = 0)
     {
