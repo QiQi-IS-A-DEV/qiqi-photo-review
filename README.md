@@ -96,6 +96,9 @@ Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc
 | `6`–`9` / `T` | Gắn nhãn đỏ / vàng / xanh lá / xanh dương / tím |
 | `*` | Xóa nhãn màu |
 | `P` / `X` / `U` | Pick / Reject / bỏ cờ |
+| `Ctrl + Shift + L` | Mở ô số khách chọn, kể cả khi bảng bên đang ẩn. Nhấn Esc để rời ô nhập. |
+| `C` | So sánh 2–4 ảnh đã chọn trong Grid. Nhấn C hoặc Esc để đóng. |
+| `Ctrl + Shift + S` | Xuất JPEG từ các ô đã chọn hoặc ảnh hiện tại trong Loupe |
 | `G` / `E` | Mở Grid / Loupe |
 | `Space` | Chuyển giữa Grid và Loupe |
 | `Ctrl + [` / `Ctrl + ]` | Xoay trái / phải 90° |
@@ -228,7 +231,11 @@ Xem [bản đồ kiến trúc và quy tắc đặt file](docs/PROJECT-STRUCTURE.
 
 ## Phiên bản hiện tại
 
-**1.36.0 — Bản kiểm duyệt, chưa gộp vào main**
+**1.36.1 — Hướng dẫn phím tắt tương tác**
+
+- Bấm trực tiếp các nút Ctrl+Shift+L, C và Ctrl+Shift+S trong Hướng dẫn hoặc Công cụ. Phím tùy chỉnh cập nhật trên thanh công cụ và trong hướng dẫn.
+
+**1.36.0 — Lọc, so sánh và bàn giao ảnh**
 
 - Phase 13 lưu bản 1.33 có sẵn. Phase 14 thêm tìm tên, loại file, sắp xếp và Ctrl+Shift+L để dán số cuối tên ảnh (ví dụ 12, 24, 30–35). Số thiếu tính trong kết quả lọc. Trùng số giữa nhiều thư mục sẽ hiện tất cả.
 - Chọn Gộp RAW + JPEG để ghép đúng một RAW và một JPEG cùng thư mục, cùng tên gốc. Ô hiển thị sao của JPEG. Chấm điểm, gắn cờ, xoay và sao chép tác động cả cặp. Bộ lọc tìm kiếm mới chỉ dùng trong phiên hiện tại.

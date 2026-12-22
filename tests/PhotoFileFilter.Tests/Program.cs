@@ -774,8 +774,14 @@ internal static class Program
             Check(reviewVm.IsLoupe && reviewVm.CurrentPhoto == selectedBeforeSpace, "Space switches Grid to Loupe and preserves the selected photo");
             Press(System.Windows.Input.Key.Space, reviewWindow);
             Check(reviewVm.IsGrid && reviewVm.CurrentPhoto == selectedBeforeSpace, "Space switches Loupe back to Grid and preserves the selected photo");
-            Press(System.Windows.Input.Key.C, reviewWindow);
-            Check(reviewVm.IsGrid && reviewWindow.FindName("CompareViewport") == null, "C no longer opens Compare and its workspace is removed");
+            var searchPanel = (System.Windows.Controls.Expander)reviewWindow.FindName("FindPhotosPanel");
+            searchPanel.IsExpanded = false;
+            reviewWindow.ShowHelpPopup();
+            ((System.Windows.Controls.Button)reviewWindow.FindName("GuideClient")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Check(searchPanel.IsExpanded && ((FrameworkElement)reviewWindow.FindName("HelpOverlay")).Visibility == Visibility.Collapsed,
+                "Client numbers action opens a collapsed search panel and exits the guide");
+            Press(System.Windows.Input.Key.C, new System.Windows.Controls.TextBox());
+            Check(reviewVm.IsGrid, "Typing C in the search field does not start Compare");
             Press(System.Windows.Input.Key.Space, new System.Windows.Controls.TextBox());
             Check(reviewVm.IsGrid, "Space remains available for typing in a Review text field");
             reviewVm.ViewMode = 2;
@@ -813,6 +819,9 @@ internal static class Program
         await Render(vietnameseReview, Path.Combine(screenshot, "vietnamese-review.png"));
         vietnameseReview.ShowHelpPopup();
         await Render(vietnameseReview, Path.Combine(screenshot, "vietnamese-review-help.png"));
+        Check(((System.Windows.Controls.TextBlock)vietnameseReview.FindName("GuideCompareHint")).Text.Contains("2–4 ảnh") &&
+              ((System.Windows.Controls.TextBlock)vietnameseReview.FindName("GuideJpegHint")).Text.Contains("Bàn giao"),
+            "Vietnamese shortcut guide explains comparison selection and JPEG delivery");
         typeof(ReviewWindow).GetMethod("HideHelpPopup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(vietnameseReview, null);
         typeof(ReviewWindow).GetMethod("OnShowSettings", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(vietnameseReview, [vietnameseReview, new RoutedEventArgs()]);
         await Render(vietnameseReview, Path.Combine(screenshot, "vietnamese-settings.png"));

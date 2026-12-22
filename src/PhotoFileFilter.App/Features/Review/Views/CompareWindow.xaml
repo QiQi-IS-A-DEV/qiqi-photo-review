@@ -7,10 +7,10 @@
         PreviewKeyDown="OnKey">
     <DockPanel Margin="12">
         <DockPanel DockPanel.Dock="Top" Margin="4,0,4,10">
-            <Button DockPanel.Dock="Right" Content="{loc:Translate Key='Close'}" Click="OnClose" Padding="14,5"/>
+            <Button DockPanel.Dock="Right" Click="OnClose" ToolTip="{loc:Translate Key='Close comparison'}" Padding="14,5"><StackPanel Orientation="Horizontal"><TextBlock Text="{loc:Translate Key='Close'}"/><TextBlock Text="  ·  C / Esc" FontFamily="Consolas"/></StackPanel></Button>
             <Button DockPanel.Dock="Right" x:Name="ScaleLabel" Content="Fit" Click="OnReset" Padding="12,5" Margin="12,0"/>
             <TextBlock Foreground="White" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="{loc:Translate Key='Linked zoom · Scroll to zoom, drag to pan. Click a filename to choose.'}"/>
+                       Text="{loc:Translate Key='Scroll and drag to compare. Double-click to fit. Click a filename to choose.'}"/>
         </DockPanel>
         <UniformGrid x:Name="Panes" Columns="2"/>
     </DockPanel>

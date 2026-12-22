@@ -62,6 +62,7 @@ public partial class ReviewWindow : Window
     private void OnCompare(object sender, RoutedEventArgs e)
     {
         if (_viewModel.Busy) return;
+        if (HelpOverlay.Visibility == Visibility.Visible) HideHelpPopup();
         var selection = ReviewTargets();
         if (selection.Length is < 2 or > 4)
         {
@@ -77,7 +78,29 @@ public partial class ReviewWindow : Window
         }
     }
 
-    private async void OnJpeg(object sender, RoutedEventArgs e) => await _viewModel.DeliverJpegAsync(ReviewTargets());
+    private async void OnJpeg(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Busy) return;
+        var selection = ReviewTargets();
+        if (selection.Length == 0)
+        {
+            MessageBox.Show(this, LanguageService.Text("No photo selected"), LanguageService.Text("Export selected JPEGs…"));
+            return;
+        }
+        if (HelpOverlay.Visibility == Visibility.Visible) HideHelpPopup();
+        await _viewModel.DeliverJpegAsync(selection);
+    }
+
+    private void OnClientNumbers(object sender, RoutedEventArgs e)
+    {
+        if (HelpOverlay.Visibility == Visibility.Visible) HideHelpPopup();
+        if (_zenMode) ToggleZenMode();
+        FindPhotosPanel.IsExpanded = true;
+        FindPhotosPanel.UpdateLayout();
+        ClientNumbers.BringIntoView();
+        ClientNumbers.Focus();
+        ClientNumbers.SelectAll();
+    }
 
     private void OnCopyMissing(object sender, RoutedEventArgs e) => _viewModel.CopyMissing();
 
@@ -90,19 +113,27 @@ public partial class ReviewWindow : Window
         }
         if (HelpOverlay.Visibility == Visibility.Visible)
         {
-            if (e.Key == Key.Escape || MatchesShortcut(e, _viewModel.HelpShortcut)) HideHelpPopup();
-            e.Handled = true; return;
+            if (e.Key == Key.Escape || MatchesShortcut(e, _viewModel.HelpShortcut))
+            {
+                HideHelpPopup();
+                e.Handled = true;
+            }
+            // Let the guide handle scrolling, Tab and button activation.
+            return;
         }
         if (FilterHost.Visibility != Visibility.Visible && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.L)
         {
-            if (_zenMode) ToggleZenMode();
-            ClientNumbers.BringIntoView();
-            ClientNumbers.Focus(); ClientNumbers.SelectAll();
+            OnClientNumbers(sender, e);
             e.Handled = true; return;
         }
         if (e.OriginalSource is TextBox && FilterHost.Visibility != Visibility.Visible)
         {
-            if (e.Key == Key.Escape) { GridPhotos.Focus(); e.Handled = true; }
+            if (e.Key == Key.Escape)
+            {
+                if (_viewModel.IsGrid) GridPhotos.Focus(); else Focus();
+                e.Handled = true;
+            }
+            else if (MatchesShortcut(e, _viewModel.HelpShortcut)) { ShowHelpPopup(); e.Handled = true; }
             return;
         }
         var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -341,7 +372,13 @@ public partial class ReviewWindow : Window
     }
     private void OnShowHelp(object sender, RoutedEventArgs e) => ShowHelpPopup();
     private void OnCloseHelp(object sender, RoutedEventArgs e) => HideHelpPopup();
-    public void ShowHelpPopup() { SettingsOverlay.Visibility = Visibility.Collapsed; HelpOverlay.Visibility = Visibility.Visible; HelpOverlay.Focus(); }
+    public void ShowHelpPopup()
+    {
+        SettingsOverlay.Visibility = Visibility.Collapsed;
+        HelpOverlay.Visibility = Visibility.Visible;
+        GuideScroll.ScrollToTop();
+        GuideScroll.Focus();
+    }
     private void HideHelpPopup() { HelpOverlay.Visibility = Visibility.Collapsed; Focus(); }
     private void OnShowSettings(object sender, RoutedEventArgs e) { HelpOverlay.Visibility = Visibility.Collapsed; SettingsOverlay.Visibility = Visibility.Visible; SettingsOverlay.Focus(); }
     private void OnCloseSettings(object sender, RoutedEventArgs e) => HideSettingsPopup();

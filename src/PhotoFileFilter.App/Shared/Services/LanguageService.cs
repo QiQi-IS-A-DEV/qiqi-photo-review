@@ -31,6 +31,22 @@ public static class LanguageService
 
     private static readonly Dictionary<string, string> Vi = new(StringComparer.Ordinal)
     {
+        ["Client numbers"] = "Số khách chọn",
+        ["Paste numbers or ranges, e.g. 12, 24, 30–35. Esc returns to Review."] = "Dán số hoặc khoảng, ví dụ 12, 24, 30–35. Nhấn Esc để về Review.",
+        ["Select 2–4 photos in Grid. Scroll and drag together. C or Esc closes Compare."] = "Chọn 2–4 ảnh trong Grid. Lăn chuột và kéo để soi đồng bộ. Nhấn C hoặc Esc để đóng.",
+        ["Export selected tiles or the current Loupe photo using the size and quality in Deliver."] = "Xuất các ô đã chọn hoặc ảnh đang xem ở Loupe theo cỡ và chất lượng trong Bàn giao.",
+        ["View full guide"] = "Xem hướng dẫn",
+        ["Close comparison"] = "Đóng so sánh",
+        ["Select photos in Grid to compare."] = "Chọn ảnh trong Grid để so sánh.",
+        ["Fixed shortcuts"] = "Phím cố định",
+        ["Press Esc to leave the input field."] = "Nhấn Esc để rời ô nhập.",
+        ["Flags"] = "Cờ",
+        ["Clear color"] = "Xóa màu",
+        ["Undo"] = "Hoàn tác",
+        ["Color"] = "Màu",
+        ["Rating"] = "Chấm sao",
+        ["Show/hide panels"] = "Ẩn/hiện bảng bên",
+        ["Scroll and drag to compare. Double-click to fit. Click a filename to choose."] = "Lăn chuột và kéo để soi đồng bộ. Nhấp đúp để vừa khung. Bấm tên file để chọn.",
         ["Find photos"] = "Tìm ảnh",
         ["Filename"] = "Tên file",
         ["All formats"] = "Tất cả định dạng",
