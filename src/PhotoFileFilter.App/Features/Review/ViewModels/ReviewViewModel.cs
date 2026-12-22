@@ -353,9 +353,10 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
         if (_disposed || _restoringSession || CreateSessionSnapshot() is not { } snapshot) return;
         _sessionSaveCancellation?.Cancel(); _sessionSaveCancellation?.Dispose();
         var cancellation = _sessionSaveCancellation = new();
+        var saveToken = cancellation.Token;
         _ = Task.Run(async () =>
         {
-            try { await Task.Delay(350, cancellation.Token); if (!cancellation.IsCancellationRequested) _session.Save(snapshot); }
+            try { await Task.Delay(350, saveToken); if (!cancellation.IsCancellationRequested) _session.Save(snapshot); }
             catch (OperationCanceledException) { }
         });
     }
@@ -523,11 +524,12 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
         OverlayMessage = message; OverlayVisible = true;
         _overlayCancellation?.Cancel(); _overlayCancellation?.Dispose();
         var cancellation = _overlayCancellation = new();
+        var overlayToken = cancellation.Token;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(OverlayDurationMs, cancellation.Token);
+                await Task.Delay(OverlayDurationMs, overlayToken);
                 if (!cancellation.IsCancellationRequested) System.Windows.Application.Current.Dispatcher.Invoke(() => OverlayVisible = false);
             }
             catch (OperationCanceledException) { }
@@ -739,7 +741,7 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
         {
             PreviewImage = cached.Image;
             PreviewMessage = cached.Description;
-            if (photo.Thumbnail == null) photo.Thumbnail = PreviewService.CreateThumbnail(cached.Image);
+            if (photo.Thumbnail == null) RetainThumbnail(photo, PreviewService.CreateThumbnail(cached.Image));
             if (!HistogramEnabled)
             {
                 HistogramImage = null; HistogramSummary = LanguageService.Text("Histogram disabled"); HistogramAssessment = "";
@@ -786,7 +788,7 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
             if (token.IsCancellationRequested || CurrentPhoto != photo) return;
             var result = decoded.result;
             PreviewImage = result.Image; PreviewMessage = result.Description;
-            if (decoded.thumbnail != null) photo.Thumbnail = decoded.thumbnail;
+            if (decoded.thumbnail != null) RetainThumbnail(photo, decoded.thumbnail);
             if (HistogramEnabled && decoded.histogram is { } histogram)
             {
                 HistogramImage = histogram.Chart; HistogramSummary = histogram.Summary; HistogramAssessment = histogram.Assessment;
@@ -857,6 +859,25 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
         await Task.WhenAll(photos.Select(photo => RequestThumbnailAsync(photo, token)));
     }
 
+    // Grid and Loupe can finish decoding the same photo. Queue each retained bitmap once.
+    private void RetainThumbnail(ReviewPhoto photo, BitmapSource image)
+    {
+        if (_disposed || photo.Thumbnail != null) return;
+        ReviewPhoto? evicted = null;
+        lock (_thumbnailSync)
+        {
+            _thumbnailOrder.Enqueue(photo);
+            if (_thumbnailOrder.Count > 512)
+            {
+                if (_thumbnailOrder.Peek() == CurrentPhoto)
+                    _thumbnailOrder.Enqueue(_thumbnailOrder.Dequeue());
+                evicted = _thumbnailOrder.Dequeue();
+            }
+        }
+        if (evicted != null) evicted.Thumbnail = null;
+        photo.Thumbnail = image;
+    }
+
     public async Task RequestThumbnailAsync(ReviewPhoto photo, CancellationToken tileToken = default)
     {
         if (_disposed || photo.Thumbnail != null) return;
@@ -879,22 +900,7 @@ public sealed partial class ReviewViewModel : ObservableObject, IDisposable
                 var result = await Task.Run(() => _preview.Load(photo.FullPath, token, 240, rawMode), token);
                 if (!token.IsCancellationRequested && !_disposed && Photos.Contains(photo))
                 {
-                    photo.Thumbnail = result.Image;
-                    if (result.Image != null)
-                    {
-                        List<ReviewPhoto>? evicted = null;
-                        lock (_thumbnailSync)
-                        {
-                            _thumbnailOrder.Enqueue(photo);
-                            while (_thumbnailOrder.Count > 512)
-                            {
-                                var oldest = _thumbnailOrder.Dequeue();
-                                if (oldest != CurrentPhoto) (evicted ??= []).Add(oldest);
-                            }
-                        }
-                        if (evicted != null)
-                            foreach (var oldest in evicted) oldest.Thumbnail = null;
-                    }
+                    if (result.Image != null) RetainThumbnail(photo, result.Image);
                 }
             }
             finally { _thumbnailGate.Release(); }

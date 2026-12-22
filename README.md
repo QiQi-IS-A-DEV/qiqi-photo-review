@@ -67,7 +67,7 @@ Lần mở đầu tiên, ứng dụng cho phép chọn **Tiếng Việt** hoặc
 - Có chế độ ẩn hai bảng bên để dành thêm không gian xem ảnh.
 - Cho phép tùy chỉnh độ phân giải preview, bước zoom, vị trí thông báo và một số phím tắt.
 - Trong **Cài đặt → Chất lượng preview**, chọn 1.200, 1.800, 2.400, 3.600, 4.800 px hoặc **Original · Độ phân giải gốc**. Thay đổi được áp dụng ngay trên ảnh đang xem.
-- Tùy chọn **Tải độ phân giải gốc khi zoom** tự nạp ảnh đầy đủ khi zoom trong Loupe và về mức đã chọn khi trở lại Fit. App giữ tối đa 5 preview gần nhất trong ngân sách cache 192 MiB ước tính; ảnh vượt ngân sách không được giữ trong cache, còn thumbnail vẫn nhỏ.
+- Tùy chọn **Tải độ phân giải gốc khi zoom** tự nạp ảnh đầy đủ khi zoom trong Loupe và về mức đã chọn khi trở lại Fit. Mỗi PreviewService mặc định giữ tối đa 16 preview trong ngân sách cache 320 MiB ước tính; ảnh vượt ngân sách không được giữ trong cache, còn thumbnail vẫn nhỏ.
 - Dòng thông tin dưới ảnh cho biết kích thước pixel và nguồn preview thực tế; Original dùng nhiều RAM hơn. Mức zoom được tính theo Fit, không phải tỷ lệ pixel 1:1.
 
 ### Lọc RAW theo danh sách TXT
@@ -227,6 +227,15 @@ publish.ps1                         Đóng gói portable Windows x64
 Xem [bản đồ kiến trúc và quy tắc đặt file](docs/PROJECT-STRUCTURE.md) trước khi thêm tính năng. Hướng dẫn gửi thay đổi nằm trong [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Phiên bản hiện tại
+
+**1.36.0 — Bản kiểm duyệt, chưa gộp vào main**
+
+- Phase 13 lưu bản 1.33 có sẵn. Phase 14 thêm tìm tên, loại file, sắp xếp và Ctrl+Shift+L để dán số cuối tên ảnh (ví dụ 12, 24, 30–35). Số thiếu tính trong kết quả lọc. Trùng số giữa nhiều thư mục sẽ hiện tất cả.
+- Chọn Gộp RAW + JPEG để ghép đúng một RAW và một JPEG cùng thư mục, cùng tên gốc. Ô hiển thị sao của JPEG. Chấm điểm, gắn cờ, xoay và sao chép tác động cả cặp. Bộ lọc tìm kiếm mới chỉ dùng trong phiên hiện tại.
+- Phase 15: giữ Ctrl chọn 2–4 ô trong Grid rồi nhấn C. Lăn chuột và kéo đồng bộ trên bản xem trước tối đa 2400 px. Nhấp đúp để về Fit; bấm tên để chọn ảnh; Esc để quay lại.
+- Ctrl+Shift+S xuất một JPEG cho mỗi ô đã chọn (Loupe: ảnh hiện tại). Chọn cạnh dài và chất lượng trong phần bàn giao. JPEG dùng pixel preview, không kèm metadata, không thay thế chuyển đổi RAW chuyên dụng. File trùng tên được thêm số.
+- Phase 16: giới hạn chung 512 thumbnail cho Grid và Loupe. Chạy `.\publish.ps1 -Lite` nếu máy có .NET 8 Desktop Runtime x64 hoặc `.\publish.ps1` cho bản độc lập.
+- Kiểm duyệt trên ảnh thật: thử thư mục cùng số khác máy, các cặp có sao khác nhau, so sánh mắt ở 200%, xuất JPEG dọc và hủy giữa lô trên ổ ngoài. Chưa đo RAM tổng hay tốc độ trên thư viện RAW thực tế.
 
 **1.33.0 — tăng tốc đọc preview RAW tức thì như JPEG**
 

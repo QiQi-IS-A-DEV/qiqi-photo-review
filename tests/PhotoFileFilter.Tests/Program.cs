@@ -363,6 +363,10 @@ internal static class Program
             Check(thumbVm.Photos.Count(photo => photo.Thumbnail != null) == 512 && thumbVm.Photos[0].Thumbnail == null, "Thumbnail retention releases older images after 512 decoded tiles");
             await thumbVm.RequestThumbnailAsync(thumbVm.Photos[0]);
             Check(thumbVm.Photos[0].Thumbnail != null, "Returning to an evicted thumbnail reloads it on demand");
+            thumbVm.CurrentPhoto = thumbVm.Photos[1];
+            await WaitUntil(() => !thumbVm.IsPreviewLoading, "Loupe thumbnail retention");
+            Check(thumbVm.Photos[1].Thumbnail != null && thumbVm.Photos.Count(p => p.Thumbnail != null) == 512,
+                "Loupe-generated thumbnails share the grid retention budget");
             thumbVm.ThumbnailSize = 350;
             Check(new ReviewPreferencesService(Path.Combine(_root, "review-preferences.json")).Load().ThumbnailSize == 350, "Thumbnail size persists in review preferences");
         }
