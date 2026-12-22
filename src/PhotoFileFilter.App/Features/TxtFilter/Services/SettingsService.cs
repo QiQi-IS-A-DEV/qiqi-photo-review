@@ -20,6 +20,12 @@ public sealed record UserSettings
     public bool DarkMode { get; init; } = true;
     public bool CompletionSound { get; init; } = true;
     public string[] Extensions { get; init; } = ["JPG", "JPEG", "ARW", "CR2", "CR3"];
+    public string? ExcelSheetName { get; init; }
+    public int? ExcelColumnIndex { get; init; }
+    public bool ExcelSkipHeader { get; init; } = true;
+    public bool RatingFilterMode { get; init; } = false;
+    public int MinimumRating { get; init; } = 1;
+    public bool MatchSameNamePairs { get; init; } = true;
 }
 
 public sealed class SettingsService(string? filePath = null)

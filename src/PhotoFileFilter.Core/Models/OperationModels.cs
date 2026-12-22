@@ -1,17 +1,27 @@
 namespace PhotoFileFilter.Core;
 
-public record ParseOptions(bool Comma = true, bool Space = true, bool NewLine = true, bool IgnoreExtension = true);
+public record ParseOptions(
+    bool Comma = true,
+    bool Space = true,
+    bool NewLine = true,
+    bool IgnoreExtension = true,
+    string? SheetName = null,
+    int? ColumnIndex = null,
+    bool SkipHeaderRow = false);
 public record ParseResult(IReadOnlyList<string> Names, int DuplicateCount);
-public record PhotoFile(string FullPath, string RelativePath, string Name, long Size, DateTime LastWriteUtc) : System.ComponentModel.INotifyPropertyChanged
+public record PhotoFile(string FullPath, string RelativePath, string Name, long Size, DateTime LastWriteUtc, int Rating = 0) : System.ComponentModel.INotifyPropertyChanged
 {
     private bool _includeInCopy = true;
     public bool IncludeInCopy { get => _includeInCopy; set { if (_includeInCopy == value) return; _includeInCopy = value; PropertyChanged?.Invoke(this, new(nameof(IncludeInCopy))); } }
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public string FileType => Path.GetExtension(Name).TrimStart('.').ToUpperInvariant();
     public string SizeLabel => Size >= 1048576 ? $"{Size / 1048576d:N1} MB" : $"{Size / 1024d:N1} KB";
+    public string StarsDisplay => Rating <= 0 ? "" : new string('★', Rating) + new string('☆', 5 - Rating);
 }
 public record ScanOptions(string SourceFolder, IReadOnlyList<string> Names, IReadOnlyList<string> Extensions,
     bool IgnoreExtension, bool Recursive, string? ExcludedFolder = null);
+public record RatedScanOptions(string SourceFolder, IReadOnlyList<string> Extensions, int MinimumRating,
+    bool Recursive, bool MatchSameNamePairs = true, string? ExcludedFolder = null);
 public record ScanResult(string SourceFolder, IReadOnlyList<string> RequestedNames, IReadOnlyList<PhotoFile> Files,
     IReadOnlyList<string> Missing, IReadOnlyList<string> Warnings, int ExaminedCount);
 public enum CollisionPolicy { Rename, Skip, Replace }

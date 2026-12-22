@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using PhotoFileFilter.Core;
 using PhotoFileFilter.Features.Review.Views;
 using PhotoFileFilter.Features.TxtFilter.Services;
 using PhotoFileFilter.Features.TxtFilter.ViewModels;
@@ -20,11 +21,18 @@ public partial class TxtFilterView : UserControl
         InitializeComponent(); DataContext = new MainViewModel(new DialogService(), new SettingsService());
         Unloaded += (_, _) => ClearDropHighlight();
     }
+    private static bool IsSupportedListFile(string path)
+    {
+        if (!System.IO.File.Exists(path)) return false;
+        var ext = System.IO.Path.GetExtension(path);
+        return string.Equals(ext, ".txt", StringComparison.OrdinalIgnoreCase) ||
+               ExcelParserService.IsExcelFile(path);
+    }
     private void OnFileDragOver(object sender, DragEventArgs e)
     {
         e.Effects = DragDropEffects.None;
         if (DataContext is MainViewModel { Busy: false } && e.Data.GetData(DataFormats.FileDrop) is string[] paths && sender is FrameworkElement { Tag: string target })
-            if (paths.Any(p => target == "txt" ? System.IO.File.Exists(p) && string.Equals(System.IO.Path.GetExtension(p), ".txt", StringComparison.OrdinalIgnoreCase) : System.IO.Directory.Exists(p)))
+            if (paths.Any(p => target == "txt" ? IsSupportedListFile(p) : System.IO.Directory.Exists(p)))
                 e.Effects = DragDropEffects.Copy;
         ClearDropHighlight();
         if (e.Effects == DragDropEffects.Copy && sender is FrameworkElement element && AdornerLayer.GetAdornerLayer(element) is { } layer)
@@ -84,8 +92,8 @@ public partial class TxtFilterView : UserControl
         if (DataContext is not MainViewModel { Busy: false } vm) return;
         var owner = Window.GetWindow(ReviewNavigationButton) ?? Application.Current.MainWindow;
         var confirmed = MessageBox.Show(owner,
-            LanguageService.IsVietnamese ? "Xóa phiên Lọc TXT hiện tại?\n\nDanh sách TXT, đường dẫn nguồn/đích và kết quả quét sẽ được xóa khỏi app. Ảnh gốc và file TXT không bị thay đổi." : "Clear the current TXT Filter session?\n\nThe TXT list, source and destination paths, and scan results will be removed from the app. Original photos and TXT files will not be changed.",
-            LanguageService.IsVietnamese ? "Xóa phiên Lọc TXT" : "Clear TXT Filter Session", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+            LanguageService.IsVietnamese ? "Xóa phiên Lọc TXT / Excel hiện tại?\n\nDanh sách file, đường dẫn nguồn/đích và kết quả quét sẽ được xóa khỏi app. Ảnh gốc và file danh sách không bị thay đổi." : "Clear the current TXT / Excel Filter session?\n\nThe filename list, source and destination paths, and scan results will be removed from the app. Original photos and list files will not be changed.",
+            LanguageService.IsVietnamese ? "Xóa phiên Lọc TXT / Excel" : "Clear TXT / Excel Filter Session", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
         if (confirmed == MessageBoxResult.OK) vm.ClearSession();
     }
     private void OnOpenReview(object sender, RoutedEventArgs e)

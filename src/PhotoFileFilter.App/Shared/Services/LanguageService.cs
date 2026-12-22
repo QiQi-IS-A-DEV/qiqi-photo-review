@@ -50,6 +50,7 @@ public static class LanguageService
         ["✓ Originals stay untouched"]="✓ Ảnh gốc được giữ nguyên", ["Filename List"]="Danh sách tên ảnh", ["Source Photos"]="Ảnh nguồn", ["Destination"]="Nơi lưu",
         ["Match Results"]="Kết quả đối chiếu", ["Requested names"]="Tên cần tìm", ["Files found"]="File tìm thấy", ["Names not found"]="Tên không tìm thấy",
         ["FILE TYPES"]="LOẠI FILE", ["SOURCE FOLDER"]="THƯ MỤC NGUỒN", ["SEPARATE FILENAMES BY"]="KÝ TỰ PHÂN CÁCH TÊN", ["WHEN A FILE ALREADY EXISTS"]="KHI FILE ĐÃ TỒN TẠI",
+        ["File types"]="Định dạng ảnh quét", ["Source folder"]="Thư mục ảnh gốc", ["Separate filenames by"]="Ký tự phân cách tên", ["When a file already exists"]="Xử lý khi trùng tên file",
         ["Comma"]="Dấu phẩy", ["Space or tab"]="Khoảng trắng hoặc Tab", ["New line"]="Xuống dòng", ["Ignore file extensions in TXT"]="Bỏ qua phần mở rộng trong TXT",
         ["Search subfolders"]="Tìm trong thư mục con", ["You can also drop a photo folder in this area."]="Bạn cũng có thể kéo thư mục ảnh vào khu vực này.",
         ["TXT · drop here or click to browse"]="TXT · kéo vào đây hoặc bấm để chọn", ["IMG_1001.JPG becomes IMG_1001, so it can match JPG and RAW files with the same name."]="IMG_1001.JPG sẽ thành IMG_1001 để khớp file JPG và RAW cùng tên.",
@@ -121,6 +122,71 @@ public static class LanguageService
         , ["Return to the Import & Review workspace"]="Trở về không gian Nhập & Review"
         , ["Pause"]="Tạm dừng", ["Resume"]="Tiếp tục", ["Copy paused"]="Đã tạm dừng sao chép"
         , ["Completed files are kept. Select Resume to continue or Cancel to stop."]="Các file đã hoàn tất được giữ lại. Chọn Tiếp tục để chạy tiếp hoặc Hủy để dừng."
+        , ["TXT, Excel · drop here or click to browse"]="TXT, Excel · kéo vào đây hoặc bấm để chọn"
+        , ["Choose a TXT or Excel filename list and a source photo folder to begin."]="Chọn danh sách tên TXT hoặc Excel và thư mục ảnh nguồn để bắt đầu."
+        , ["Choose or drop a .txt or Excel file"]="Chọn hoặc kéo file .txt hoặc Excel vào đây"
+        , ["Filename list selected by the client (.txt, .xlsx, .xls)"]="Danh sách tên ảnh khách hàng đã chọn (.txt, .xlsx, .xls)"
+        , ["EXCEL OPTIONS"]="TÙY CHỌN EXCEL"
+        , ["Excel Settings"]="Cài đặt bảng tính Excel"
+        , ["EXCEL SETTINGS"]="CÀI ĐẶT BẢNG TÍNH EXCEL"
+        , ["Sheet"]="Sheet"
+        , ["All sheets"]="Tất cả các sheet"
+        , ["Column with photo names"]="Cột chứa tên ảnh"
+        , ["All columns (Auto)"]="Tất cả các cột (Tự động)"
+        , ["Skip header row"]="Bỏ qua dòng tiêu đề đầu tiên"
+        , ["Ignore file extensions in list"]="Bỏ qua phần mở rộng trong danh sách"
+        , ["The Excel file does not contain any valid filenames."]="File Excel không chứa tên ảnh hợp lệ nào."
+        , ["Choose a filename list (TXT or Excel) before scanning."]="Chọn danh sách tên ảnh (TXT hoặc Excel) trước khi quét."
+        , ["Excel · drop here or click to browse"]="Excel · kéo vào đây hoặc bấm để chọn"
+        , ["Step 1/4 · Add a TXT or Excel filename list"]="Bước 1/4 · Thêm danh sách tên TXT / Excel"
+        , ["(Recommended)"]="(Được đề xuất)"
+        , ["Column {0}"]="Cột {0}"
+        , ["Supported lists (*.txt;*.xlsx;*.xls)"]="Danh sách hỗ trợ (*.txt;*.xlsx;*.xls)"
+        , ["Excel files (*.xlsx;*.xls)"]="File Excel (*.xlsx;*.xls)"
+        , ["Filter Photos by TXT / Excel List"]="Lọc ảnh TXT / Excel"
+        , ["TXT / Excel Filter  ·  Ctrl+2"]="Lọc TXT / Excel  ·  Ctrl+2"
+        , ["📊 TXT & Excel supported"]="📊 Hỗ trợ TXT & Excel"
+        , ["📊 Choose Excel (.xlsx)…"]="📊 Chọn Excel (.xlsx)…"
+        , ["📄 Choose TXT (.txt)…"]="📄 Chọn TXT (.txt)…"
+        , ["Choose Excel (.xlsx)…"]="Chọn Excel (.xlsx)…"
+        , ["Choose TXT (.txt)…"]="Chọn TXT (.txt)…"
+        , ["Choose an Excel spreadsheet (.xlsx, .xls, .xlsb)"]="Chọn bảng tính Excel (.xlsx, .xls, .xlsb)"
+        , ["Choose a text filename list (.txt)"]="Chọn danh sách tên ảnh dạng text (.txt)"
+        , ["Choose an Excel filename list"]="Chọn file Excel chứa danh sách ảnh"
+        , ["Choose a text filename list"]="Chọn file text chứa danh sách ảnh"
+        , ["Active"]="Đang kích hoạt"
+        , ["File Excel · Drop here or click to browse"]="File Excel · Kéo vào đây hoặc bấm để đổi file"
+        , ["TXT list · Drop here or click to browse"]="File TXT · Kéo vào đây hoặc bấm để đổi file"
+        , ["Ignore file extensions in TXT / Excel"]="Bỏ qua phần mở rộng trong TXT / Excel"
+        , ["Clear the current TXT / Excel Filter session?\n\nThe filename list, source and destination paths, and scan results will be removed from the app. Original photos and list files will not be changed."]="Xóa phiên Lọc TXT / Excel hiện tại?\n\nDanh sách file, đường dẫn nguồn/đích và kết quả quét sẽ được xóa khỏi app. Ảnh gốc và file danh sách không bị thay đổi."
+        , ["Clear TXT / Excel Filter Session"]="Xóa phiên Lọc TXT / Excel"
+        , ["Change file…"]="Đổi file…"
+        , ["Drop or choose a .txt or Excel file"]="Kéo thả hoặc chọn file TXT / Excel"
+        , ["Active list file"]="Tệp danh sách đang nạp"
+        , ["Active file"]="File đang chọn"
+        , ["Supports .txt files and Excel spreadsheets (.xlsx, .xls)"]="Hỗ trợ file .txt và bảng tính Excel (.xlsx, .xls)"
+        , ["RAW preview mode"]="Chế độ đọc preview RAW"
+        , ["Fast · Embedded RAW preview (Recommended)"]="Nhanh · Preview nhúng trong RAW (Khuyên dùng)"
+        , ["Smart · Embedded at Fit, RAW codec on zoom"]="Thông minh · Nhanh ở Fit, giải mã RAW khi zoom"
+        , ["Full · Windows RAW codec"]="Đầy đủ · Giải mã RAW qua Windows codec"
+        , ["Fast mode reads the camera embedded JPEG directly (Canon CR3/CR2, Nikon NEF, Sony ARW, Fuji RAF…) for JPEG-like browsing speed."]="Chế độ Nhanh đọc trực tiếp ảnh JPEG nhúng của máy ảnh (Canon CR3/CR2, Nikon NEF, Sony ARW, Fuji RAF…) để duyệt ảnh nhanh như JPEG."
+        , ["Camera Rated"]="Đã Rate từ máy ảnh"
+        , ["Rated photos"]="Ảnh đã Rate"
+        , ["★ Camera Rating"]="★ Đã Rate trên máy"
+        , ["SELECT PHOTOS RATED IN-CAMERA"]="CHỌN ẢNH ĐÃ ẤN RATE KHI CHỤP"
+        , ["Minimum star rating"]="Mức sao tối thiểu"
+        , ["≥ 1 ★  (All camera-rated photos)"]="≥ 1 ★  (Tất cả ảnh đã Rate)"
+        , ["≥ 2 ★  (2 stars and above)"]="≥ 2 ★  (Từ 2 sao trở lên)"
+        , ["≥ 3 ★  (3 stars and above)"]="≥ 3 ★  (Từ 3 sao trở lên)"
+        , ["≥ 4 ★  (4 stars and above)"]="≥ 4 ★  (Từ 4 sao trở lên)"
+        , ["5 ★  (5 stars only)"]="5 ★  (Chỉ ảnh 5 sao)"
+        , ["Also match RAW / JPG pairs with the same name"]="Lấy thêm file RAW / JPG cùng tên"
+        , ["Reads star ratings (★) pressed on your camera during the shoot (JPG, CR3, CR2, ARW, NEF, RAF, DNG, XMP) — no TXT file required."]="Đọc trực tiếp số sao (★) bạn đã ấn Rate trong buổi chụp (JPG, CR3, CR2, ARW, NEF, RAF, DNG, XMP) — không cần file TXT."
+        , ["Choose a source photo folder and scan to find camera-rated photos."]="Chọn thư mục ảnh nguồn và quét để tìm các ảnh đã ấn Rate trên máy ảnh."
+        , ["Settings changed. Scan photos to update the list."]="Cài đặt đã thay đổi. Hãy quét lại để cập nhật danh sách."
+        , ["Scanning rated photos…"]="Đang quét ảnh đã Rate…"
+        , ["Reading embedded camera star ratings…"]="Đang đọc thông tin Rate (sao) từ máy ảnh…"
+        , ["• Matching is not case-sensitive.\n• With extensions ignored, IMG_1001.JPG can match IMG_1001.CR3 or IMG_1001.ARW.\n• The TXT file should contain filenames, not full folder paths.\n• QiQi Studio copies selected files and never modifies the originals.\n• Switch to ★ Camera Rating in Step 01 to pick out photos you rated in-camera during the shoot without a TXT file."]="• Không phân biệt chữ hoa và chữ thường.\n• Khi bỏ qua phần mở rộng, IMG_1001.JPG có thể khớp IMG_1001.CR3 hoặc IMG_1001.ARW.\n• TXT nên chứa tên file, không phải đường dẫn đầy đủ.\n• QiQi Studio chỉ sao chép file đã chọn và không sửa ảnh gốc.\n• Chuyển sang tab ★ Đã Rate trên máy ở Bước 01 để lọc nhanh ảnh bạn đã ấn Rate trong buổi chụp mà không cần file TXT."
     };
 
     public static void Initialize() { try { if (File.Exists(FilePath)) CurrentLanguage = Normalize(JsonSerializer.Deserialize<SavedLanguage>(File.ReadAllText(FilePath))?.Language); } catch { CurrentLanguage = English; } }
@@ -148,9 +214,11 @@ public static class LanguageService
         if (!IsVietnamese) return value;
         if (Vi.TryGetValue(value, out var translated)) return translated;
         if (value.StartsWith("Checked ")) return value.Replace("Checked ", "Đã kiểm tra ").Replace(" files…", " file…");
-        if (value.StartsWith("Imported ")) return value.Replace("Imported ", "Đã nhập ").Replace(" photos", " ảnh").Replace(" items could not be read", " mục không đọc được");
+        if (value.StartsWith("Imported ")) return value.Replace("Imported ", "Đã nhập ").Replace(" photos", " ảnh").Replace(" rated in camera", " ảnh đã Rate từ máy ảnh").Replace(" items could not be read", " mục không đọc được");
+        if (value.StartsWith("Found ")) return value.Replace("Found ", "Tìm thấy ").Replace(" files from ", " file từ ").Replace(" camera-rated photos", " ảnh đã Rate").Replace("Review the results and choose a destination.", "Kiểm tra kết quả và chọn nơi lưu.");
+        if (value.StartsWith("No photos rated ")) return value.Replace("No photos rated ", "Không tìm thấy ảnh nào được Rate ").Replace(" were found in the selected folder.", " trong thư mục đã chọn.");
         if (value.StartsWith("Restored the previous review session")) return value.Replace("Restored the previous review session", "Đã khôi phục phiên Review trước").Replace(" photos", " ảnh");
-        if (value.StartsWith("Scanned ")) return value.Replace("Scanned ", "Đã quét ").Replace(" files", " file").Replace("removed", "loại").Replace("duplicate names", "tên trùng");
+        if (value.StartsWith("Scanned ")) return value.Replace("Scanned ", "Đã quét ").Replace(" files", " file").Replace("rated photos", "ảnh đã Rate").Replace("removed", "loại").Replace("duplicate names", "tên trùng");
         if (value.StartsWith("Matched ")) return value.Replace("Matched ", "Khớp ").Replace(" files", " file").Replace(" names not found", " tên không tìm thấy").Replace("Review the results and choose a destination.", "Kiểm tra kết quả và chọn nơi lưu.");
         if (value.StartsWith("Copying ")) return value.Replace("Copying ", "Đang sao chép ").Replace(" photos", " ảnh");
         if (value.StartsWith("Copied ")) return value.Replace("Copied ", "Đã sao chép ").Replace(" photos", " ảnh").Replace("skipped", "bỏ qua").Replace("errors", "lỗi");

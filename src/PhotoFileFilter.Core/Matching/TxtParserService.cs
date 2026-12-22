@@ -4,8 +4,15 @@ namespace PhotoFileFilter.Core;
 
 public sealed class TxtParserService
 {
+    private readonly ExcelParserService _excelParser = new();
+
     public async Task<ParseResult> ReadAsync(string path, ParseOptions options, CancellationToken token)
     {
+        if (ExcelParserService.IsExcelFile(path))
+        {
+            return await _excelParser.ReadAsync(path, options, token);
+        }
+
         // BOM detection supports UTF-8 and UTF-16; invalid UTF-8 is reported instead of silently changing names.
         using var reader = new StreamReader(path, new UTF8Encoding(false, true), true);
         return Parse(await reader.ReadToEndAsync(token), options);

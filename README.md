@@ -4,7 +4,7 @@
   <img src="src/PhotoFileFilter.App/Assets/qiqistudio_nobackground.png" alt="QiQi Studio" width="120" />
 </p>
 
-Ứng dụng desktop dành cho photographer trên Windows, hỗ trợ **import, review, chấm điểm, gắn nhãn màu và lọc ảnh RAW theo danh sách TXT**.
+Ứng dụng desktop dành cho photographer trên Windows, hỗ trợ **import, review, chấm điểm, gắn nhãn màu và lọc ảnh RAW theo danh sách TXT hoặc Excel**.
 
 QiQi Photo Review tập trung vào quy trình thực tế sau buổi chụp:
 
@@ -227,6 +227,26 @@ publish.ps1                         Đóng gói portable Windows x64
 Xem [bản đồ kiến trúc và quy tắc đặt file](docs/PROJECT-STRUCTURE.md) trước khi thêm tính năng. Hướng dẫn gửi thay đổi nằm trong [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Phiên bản hiện tại
+
+**1.33.0 — tăng tốc đọc preview RAW tức thì như JPEG**
+
+- Tách trực tiếp ảnh JPEG nhúng trong file RAW bằng C# thuần không cần chờ Windows RAW codec (tối ưu sâu cho Canon CR3/CR2, hỗ trợ đầy đủ Nikon NEF, Sony ARW, Fujifilm RAF, Olympus ORF, Panasonic RW2 và DNG).
+- Tự chọn đúng kích thước preview theo ngữ cảnh: dùng `PRVW` nhẹ cho Grid thumbnail/xem nhanh và JPEG full-res nhúng cho Loupe/Zoom; giữ đúng hướng ảnh dọc EXIF/CMT1.
+- Bổ sung 3 chế độ đọc preview RAW trong Cài đặt (**Nhanh — Preview nhúng**, **Thông minh — Nhanh ở Fit, giải mã RAW khi zoom**, **Đầy đủ — Windows RAW codec**).
+- Thêm đọc trước ảnh kế tiếp (prefetch theo hướng lật ảnh), hiển thị tức thì 0 ms khi trúng cache, tăng bộ nhớ đệm lên 16 ảnh / 320 MiB và ưu tiên nạp thumbnail đang hiển thị trong Grid (áp dụng cho cả Review và Quick Preview của Lọc TXT/Excel).
+
+**1.32.0 — cải tiến giao diện trực quan và nâng cao khả năng đọc**
+
+- Chuẩn hóa kiểu chữ và khoảng cách: Chuyển các nhãn ALL CAPS thành Title Case dễ đọc; nâng cỡ chữ chú thích tối thiểu lên 11px; chuẩn hóa bo góc 6–8px và lưới khoảng cách đồng bộ.
+- Tối ưu Bước 01 với Smart File Card hợp nhất: Dropzone trực quan khi chưa nạp file kèm 2 nút chọn nhanh bảng tính Excel và file TXT; hiển thị thẻ file đang chọn gọn gàng kèm huy hiệu định dạng [EXCEL] / [TXT] và nút đổi file.
+- Tái cấu trúc thanh Header 3 khối cân đối: Khối nhận diện thương hiệu bên trái, bộ chuyển không gian làm việc Review / Filter dạng Segmented Control ở trung tâm, khối huy hiệu và công cụ tiện ích ở bên phải.
+- Nâng cấp thẻ thống kê KPI & bảng kết quả: Màu nền dịu mắt với viền tinh tế, số liệu hiển thị lớn và sắc nét, bảng danh sách có chiều cao dòng 32px thoải mái, dễ quét mắt.
+
+**1.31.0 — lọc danh sách Excel và nâng cấp giao diện**
+
+- Bổ sung tính năng lọc ảnh trực tiếp từ file bảng tính Excel (.xlsx, .xls, .xlsb) song song với file .txt.
+- Tự động nhận diện cột chứa tên file ảnh (gợi ý nhãn (Được đề xuất)), cho phép chọn sheet bất kỳ trong workbook nhiều sheet và hỗ trợ tùy chọn bỏ qua dòng tiêu đề.
+- Nâng cấp giao diện trực quan tại Bước 01: bổ sung nút chọn nhanh 📊 Chọn file Excel (.xlsx)… và 📄 Chọn file TXT (.txt)…, huy hiệu định dạng file [EXCEL] xanh lá và [TXT] xanh dương, thẻ cấu hình Excel chuyên dụng, tiêu đề và tab hiển thị đầy đủ hỗ trợ cả hai định dạng TXT & Excel.
 
 **1.30.0 — open-source quality**
 

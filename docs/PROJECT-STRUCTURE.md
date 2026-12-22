@@ -1,4 +1,4 @@
-# Cấu trúc và quyền sở hữu mã nguồn
+﻿# Cấu trúc và quyền sở hữu mã nguồn
 
 Tài liệu này giúp người bảo trì xác định nơi cần sửa trước khi đọc toàn bộ solution. Dự án dùng cách tổ chức **feature-first** cho ứng dụng WPF và giữ nghiệp vụ xử lý file trong một project độc lập.
 
@@ -41,6 +41,7 @@ flowchart LR
 | `src/PhotoFileFilter.App/Shared/ViewModels` | Base class và command dùng chung |
 | `src/PhotoFileFilter.App/Shared/Resources` | Style và semantic color token toàn ứng dụng; palette sáng/tối được áp dụng qua `ThemeService` |
 | `src/PhotoFileFilter.Core/Matching` | Phân tích và chuẩn hóa danh sách tên |
+| `src/PhotoFileFilter.Core/Imaging` | Tách JPEG preview nhúng trong file RAW (CR3, CR2, NEF, ARW, RAF, ORF, RW2, DNG) và đọc header JPEG |
 | `src/PhotoFileFilter.Core/Scanning` | Quét thư mục và đối chiếu file |
 | `src/PhotoFileFilter.Core/Copying` | Sao chép an toàn, collision policy và tiến độ |
 | `src/PhotoFileFilter.Core/Safety` | Quy tắc bảo vệ đường dẫn và ảnh nguồn |

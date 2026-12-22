@@ -25,6 +25,7 @@ public partial class ReviewWindow : Window
     private bool _zenMode;
     private bool _languageReady;
     private GridLength _navigatorWidth = new(240), _ratingWidth = new(255);
+    private readonly Dictionary<FrameworkElement, CancellationTokenSource> _tileThumbRequests = [];
 
     public ReviewWindow() : this(null, null) { }
 
@@ -51,6 +52,8 @@ public partial class ReviewWindow : Window
         };
         Closed += (_, _) =>
         {
+            foreach (var cts in _tileThumbRequests.Values) { cts.Cancel(); cts.Dispose(); }
+            _tileThumbRequests.Clear();
             _viewModel.Dispose();
             _filterView?.SaveSettings();
         };
@@ -330,7 +333,36 @@ public partial class ReviewWindow : Window
     }
     private async void OnPhotoTileLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ReviewPhoto photo }) await _viewModel.RequestThumbnailAsync(photo);
+        if (sender is not FrameworkElement { DataContext: ReviewPhoto photo } element || photo.Thumbnail != null) return;
+        CancelTileRequest(element);
+        var cts = new CancellationTokenSource();
+        _tileThumbRequests[element] = cts;
+        try
+        {
+            await _viewModel.RequestThumbnailAsync(photo, cts.Token);
+        }
+        finally
+        {
+            if (_tileThumbRequests.TryGetValue(element, out var current) && ReferenceEquals(current, cts))
+            {
+                _tileThumbRequests.Remove(element);
+                cts.Dispose();
+            }
+        }
+    }
+
+    private void OnPhotoTileUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element) CancelTileRequest(element);
+    }
+
+    private void CancelTileRequest(FrameworkElement element)
+    {
+        if (_tileThumbRequests.Remove(element, out var cts))
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
     }
     private void OnGridDoubleClick(object sender, MouseButtonEventArgs e) { if (GridPhotos.SelectedItem is ReviewPhoto photo) _viewModel.SelectAndLoupe(photo); }
     private void OnFilmstripSelectionChanged(object sender, SelectionChangedEventArgs e) { if (Filmstrip.SelectedItem != null) Filmstrip.ScrollIntoView(Filmstrip.SelectedItem); }

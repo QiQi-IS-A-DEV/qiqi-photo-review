@@ -20,16 +20,22 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     private readonly ReviewPreferencesService _preferencesService;
     private readonly ReviewImportService _importer = new();
     private readonly PreviewService _preview = new();
-    private readonly SemaphoreSlim _thumbnailGate = new(2, 2);
+    private readonly SemaphoreSlim _thumbnailGate = new(Math.Clamp(Environment.ProcessorCount / 2, 4, 6), Math.Clamp(Environment.ProcessorCount / 2, 4, 6));
+    private readonly object _thumbnailSync = new();
     private readonly HashSet<ReviewPhoto> _pendingThumbnails = [];
     private readonly Queue<ReviewPhoto> _thumbnailOrder = new();
     private readonly HistogramService _histogram = new();
     private readonly SemaphoreSlim _previewDecodeGate = new(1, 1);
+    private readonly SemaphoreSlim _prefetchGate = new(1, 1);
     private ReviewPhoto? _requestedPreviewPhoto;
     private int? _requestedPreviewEdge;
+    private Shared.Services.RawPreviewMode? _requestedRawMode;
+    private bool _requestedZoom;
     private bool _isPreviewLoading;
+    private int _lastNavigationDirection = 1;
     private CancellationTokenSource? _importCancellation;
     private CancellationTokenSource? _previewCancellation;
+    private CancellationTokenSource? _prefetchCancellation;
     private CancellationTokenSource? _sessionSaveCancellation;
     private CancellationTokenSource? _overlayCancellation;
     private ReviewPhoto? _current;
@@ -47,7 +53,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     private string _overlayMessage = "";
     private string _histogramSummary = LanguageService.Text("No histogram data"), _histogramAssessment = LanguageService.Text("Select a photo to analyze its tonal range.");
     private bool _overlayVisible;
-    private int _previewMaxEdge = 2400, _zoomStepPercent = 25, _clickZoomPercent = 200, _overlayDurationMs = 950, _overlayPosition, _defaultView;
+    private int _previewMaxEdge = 2400, _rawPreviewMode, _zoomStepPercent = 25, _clickZoomPercent = 200, _overlayDurationMs = 950, _overlayPosition, _defaultView;
     private bool _startWithPanelsHidden, _histogramEnabled = true, _fullResolutionOnZoom = true;
     private string _helpShortcut = "F1", _zenShortcut = "Tab", _undoShortcut = "Ctrl+Z", _resetZoomShortcut = "` + Ctrl+0", _gridShortcut = "G", _loupeShortcut = "E";
     private readonly List<UndoEntry> _undo = [];
@@ -85,7 +91,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<ReviewPhoto> Photos { get; } = [];
     public ObservableCollection<ReviewPhoto> FilteredPhotos { get; } = [];
-    public string[] Filters => LanguageService.Texts("All Photos", "Pick", "≥ 1 Star", "≥ 3 Stars", "5 Stars", "Reject", "Unrated", "Red Label", "Yellow Label", "Green Label", "Blue Label", "Purple Label");
+    public string[] Filters => LanguageService.Texts("All Photos", "Pick", "≥ 1 Star", "≥ 3 Stars", "5 Stars", "Reject", "Unrated", "Red Label", "Yellow Label", "Green Label", "Blue Label", "Purple Label", "Camera Rated");
     public string[] ExportPolicies => LanguageService.Texts("Rename — keep both", "Skip existing files", "Replace destination files");
     public int[] PreviewSizeOptions { get; } = [1200, 1800, 2400, 3600, 4800, 0];
     public PreviewQualityOption[] PreviewQualityOptions =>
@@ -97,6 +103,10 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         new(4800, LanguageService.Text("Ultra · 4,800 px")),
         new(0, LanguageService.Text("Original · full resolution"))
     ];
+    public string[] RawPreviewModeOptions => LanguageService.Texts(
+        "Fast · Embedded RAW preview (Recommended)",
+        "Smart · Embedded at Fit, RAW codec on zoom",
+        "Full · Windows RAW codec");
     public int[] ZoomStepOptions { get; } = [10, 25, 50];
     public int[] ClickZoomOptions { get; } = [125, 150, 200, 300, 400, 800];
     public int[] OverlayDurationOptions { get; } = [600, 950, 1500];
@@ -139,6 +149,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     public string OverlayMessage { get => _overlayMessage; private set => Set(ref _overlayMessage, value); }
     public bool OverlayVisible { get => _overlayVisible; private set => Set(ref _overlayVisible, value); }
     public int PreviewMaxEdge { get => _previewMaxEdge; set { if (Set(ref _previewMaxEdge, PreviewSizeOptions.Contains(value) ? value : 2400)) { SavePreferences(); _ = LoadCurrentPreviewAsync(); } } }
+    public int RawPreviewMode { get => _rawPreviewMode; set { if (Set(ref _rawPreviewMode, Math.Clamp(value, 0, 2))) { SavePreferences(); _ = LoadCurrentPreviewAsync(force: true); } } }
     public bool FullResolutionOnZoom { get => _fullResolutionOnZoom; set { if (Set(ref _fullResolutionOnZoom, value)) { SavePreferences(); _ = LoadCurrentPreviewAsync(); } } }
     public int ZoomStepPercent { get => _zoomStepPercent; set { if (Set(ref _zoomStepPercent, ZoomStepOptions.Contains(value) ? value : 25)) SavePreferences(); } }
     public int ClickZoomPercent { get => _clickZoomPercent; set { if (Set(ref _clickZoomPercent, ClickZoomOptions.Contains(value) ? value : 200)) SavePreferences(); } }
@@ -270,7 +281,8 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     {
         if (Busy) return;
         _importCancellation?.Cancel(); _importCancellation?.Dispose(); _importCancellation = new();
-        _thumbnailOrder.Clear();
+        _prefetchCancellation?.Cancel();
+        lock (_thumbnailSync) _thumbnailOrder.Clear();
         Busy = true; Status = "Importing photos…"; PreviewImage = null; CurrentPhoto = null;
         var token = _importCancellation.Token;
         try
@@ -278,17 +290,22 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
             var result = await Task.Run(() => import(token), token);
             _undo.Clear(); UndoCommand.Refresh();
             Photos.Clear();
+            var cameraRatedCount = 0;
             foreach (var photo in result.Photos)
             {
                 if (_catalog.Get(photo.FullPath) is { } mark && mark.Size == photo.Size && mark.LastWriteUtc == photo.LastWriteUtc)
                 { photo.Rating = mark.Rating; photo.Flag = mark.Flag; photo.ColorLabel = mark.ColorLabel; photo.Rotation = mark.Rotation; }
+                else if (photo.CameraRating > 0) photo.Rating = photo.CameraRating;
+                if (photo.CameraRating > 0) cameraRatedCount++;
                 Photos.Add(photo);
             }
             // A new import is a new browsing context. A previous label/rating filter must not hide it.
             // Session restoration applies the saved filter again after import.
             _filterIndex = 0; Notify(nameof(FilterIndex));
             Folder = displayFolder; _sourceInputs = sourceInputs; ApplyFilter();
-            Status = result.Warnings.Count == 0 ? $"Imported {Photos.Count:N0} photos." : $"Imported {Photos.Count:N0} photos · {result.Warnings.Count:N0} items could not be read.";
+            var cameraPart = cameraRatedCount > 0 ? $" · {cameraRatedCount:N0} rated in camera" : "";
+            var warningPart = result.Warnings.Count > 0 ? $" · {result.Warnings.Count:N0} items could not be read" : "";
+            Status = $"Imported {Photos.Count:N0} photos{cameraPart}{warningPart}.";
             SaveSessionNow();
         }
         catch (OperationCanceledException) { Status = "Import canceled."; }
@@ -353,6 +370,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         _showFilmstrip = value.ShowFilmstrip; _filmstripHeight = Math.Clamp(value.FilmstripHeight, 100, 260);
         _thumbnailSize = Math.Clamp(value.ThumbnailSize, 100, 400);
         _previewMaxEdge = PreviewSizeOptions.Contains(value.PreviewMaxEdge) ? value.PreviewMaxEdge : 2400;
+        _rawPreviewMode = Math.Clamp(value.RawPreviewMode, 0, 2);
         _fullResolutionOnZoom = value.FullResolutionOnZoom;
         _zoomStepPercent = ZoomStepOptions.Contains(value.ZoomStepPercent) ? value.ZoomStepPercent : 25;
         _clickZoomPercent = ClickZoomOptions.Contains(value.ClickZoomPercent) ? value.ClickZoomPercent : 200;
@@ -371,13 +389,13 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     private void SavePreferences()
     {
         _preferencesService.Save(new(PreviewMaxEdge, ZoomStepPercent, OverlayDurationMs, OverlayPosition, DefaultView, StartWithPanelsHidden, HistogramEnabled,
-            HelpShortcut, ZenShortcut, UndoShortcut, ResetZoomShortcut, GridShortcut, LoupeShortcut, ClickZoomPercent, FullResolutionOnZoom, ThumbnailSize, ShowFilmstrip, FilmstripHeight));
+            HelpShortcut, ZenShortcut, UndoShortcut, ResetZoomShortcut, GridShortcut, LoupeShortcut, ClickZoomPercent, FullResolutionOnZoom, ThumbnailSize, ShowFilmstrip, FilmstripHeight, RawPreviewMode));
     }
 
     public void ResetPreferences()
     {
         ApplyPreferences(new());
-        foreach (var name in new[] { nameof(ShowFilmstrip), nameof(FilmstripHeight), nameof(FilmstripRowHeight), nameof(FilmThumbHeight), nameof(FilmThumbWidth), nameof(ThumbnailSize), nameof(ThumbnailHeight), nameof(TileWidth), nameof(TileHeight), nameof(PreviewMaxEdge), nameof(FullResolutionOnZoom), nameof(ZoomStepPercent), nameof(ClickZoomPercent), nameof(OverlayDurationMs), nameof(OverlayPosition), nameof(DefaultView), nameof(StartWithPanelsHidden), nameof(HistogramEnabled), nameof(HelpShortcut), nameof(ZenShortcut), nameof(UndoShortcut), nameof(ResetZoomShortcut), nameof(GridShortcut), nameof(LoupeShortcut), nameof(ViewMode), nameof(IsGrid), nameof(IsLoupe) }) Notify(name);
+        foreach (var name in new[] { nameof(ShowFilmstrip), nameof(FilmstripHeight), nameof(FilmstripRowHeight), nameof(FilmThumbHeight), nameof(FilmThumbWidth), nameof(ThumbnailSize), nameof(ThumbnailHeight), nameof(TileWidth), nameof(TileHeight), nameof(PreviewMaxEdge), nameof(RawPreviewMode), nameof(FullResolutionOnZoom), nameof(ZoomStepPercent), nameof(ClickZoomPercent), nameof(OverlayDurationMs), nameof(OverlayPosition), nameof(DefaultView), nameof(StartWithPanelsHidden), nameof(HistogramEnabled), nameof(HelpShortcut), nameof(ZenShortcut), nameof(UndoShortcut), nameof(ResetZoomShortcut), nameof(GridShortcut), nameof(LoupeShortcut), nameof(ViewMode), nameof(IsGrid), nameof(IsLoupe) }) Notify(name);
         _ = LoadCurrentPreviewAsync(force: true);
         SavePreferences(); Status = "Restored the default Photo Review settings.";
     }
@@ -561,9 +579,10 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
 
     private void ClearPreviewCache()
     {
-        _previewCancellation?.Cancel(); _requestedPreviewEdge = null; IsPreviewLoading = false;
+        _previewCancellation?.Cancel(); _prefetchCancellation?.Cancel();
+        _requestedPreviewEdge = null; _requestedRawMode = null; IsPreviewLoading = false;
         _preview.ClearCache();
-        _thumbnailOrder.Clear();
+        lock (_thumbnailSync) _thumbnailOrder.Clear();
         Zoom = 1; ResetPan(); PreviewImage = null; HistogramImage = null; HistogramSummary = "No histogram data"; HistogramAssessment = "Preview memory released."; PreviewMessage = "Preview memory released. Select a photo to load it again.";
         foreach (var photo in Photos) photo.Thumbnail = null;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
@@ -576,9 +595,10 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         _restoringSession = true;
         try
         {
-            _sessionSaveCancellation?.Cancel(); _previewCancellation?.Cancel();
+            _sessionSaveCancellation?.Cancel(); _previewCancellation?.Cancel(); _prefetchCancellation?.Cancel();
+            _requestedPreviewEdge = null; _requestedRawMode = null;
             _preview.ClearCache();
-            _thumbnailOrder.Clear();
+            lock (_thumbnailSync) _thumbnailOrder.Clear();
             PreviewImage = null; CurrentPhoto = null; FilteredPhotos.Clear(); Photos.Clear();
             _undo.Clear(); UndoCommand.Refresh();
             _sourceInputs = []; Folder = ""; _filterIndex = 0; _viewMode = 0;
@@ -627,6 +647,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     private void Move(int direction)
     {
         if (FilteredPhotos.Count == 0) return;
+        _lastNavigationDirection = direction < 0 ? -1 : 1;
         var index = CurrentPhoto == null ? 0 : FilteredPhotos.IndexOf(CurrentPhoto);
         index = (index + direction + FilteredPhotos.Count) % FilteredPhotos.Count;
         CurrentPhoto = FilteredPhotos[index];
@@ -659,21 +680,54 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         1 => photo.Flag == ReviewFlag.Pick, 2 => photo.Rating >= 1, 3 => photo.Rating >= 3,
         4 => photo.Rating == 5, 5 => photo.Flag == ReviewFlag.Reject, 6 => photo.Rating == 0,
         7 => photo.ColorLabel == ReviewColor.Red, 8 => photo.ColorLabel == ReviewColor.Yellow,
-        9 => photo.ColorLabel == ReviewColor.Green, 10 => photo.ColorLabel == ReviewColor.Blue, 11 => photo.ColorLabel == ReviewColor.Purple, _ => true
+        9 => photo.ColorLabel == ReviewColor.Green, 10 => photo.ColorLabel == ReviewColor.Blue,
+        11 => photo.ColorLabel == ReviewColor.Purple, 12 => photo.CameraRating > 0, _ => true
     };
     private async Task LoadCurrentPreviewAsync(bool force = false)
     {
         if (_disposed) return;
         var photo = CurrentPhoto;
-        var maxEdge = FullResolutionOnZoom && IsLoupe && Zoom > 1 ? 0 : PreviewMaxEdge;
-        if (!force && photo == _requestedPreviewPhoto && maxEdge == _requestedPreviewEdge) return;
+        var rawMode = (Shared.Services.RawPreviewMode)RawPreviewMode;
+        var isZoom = IsLoupe && Zoom > 1;
+        var maxEdge = FullResolutionOnZoom && isZoom ? 0 : PreviewMaxEdge;
+        if (!force && photo == _requestedPreviewPhoto && maxEdge == _requestedPreviewEdge && rawMode == _requestedRawMode && isZoom == _requestedZoom) return;
+        var previousPhoto = _requestedPreviewPhoto;
         _previewCancellation?.Cancel(); _previewCancellation?.Dispose(); _previewCancellation = new();
+        _prefetchCancellation?.Cancel();
         var token = _previewCancellation.Token;
-        if (photo != _requestedPreviewPhoto || PreviewImage == null) PreviewImage = photo?.Thumbnail;
-        _requestedPreviewPhoto = photo; _requestedPreviewEdge = maxEdge;
-        PreviewMessage = photo == null ? "" : LanguageService.Text(maxEdge == 0 ? "Loading full-resolution preview…" : "Loading preview…");
-        IsPreviewLoading = photo != null;
-        if (photo == null) { PreviewImage = null; return; }
+        _requestedPreviewPhoto = photo; _requestedPreviewEdge = maxEdge; _requestedRawMode = rawMode; _requestedZoom = isZoom;
+        if (photo == null) { PreviewImage = null; PreviewMessage = ""; IsPreviewLoading = false; return; }
+
+        // Instant cache-hit fast path: show prefetched or previously viewed image immediately with zero blur flash.
+        if (!force && _preview.TryGetCached(photo.FullPath, maxEdge, rawMode, isZoom, out var cached) && cached.Image != null)
+        {
+            PreviewImage = cached.Image;
+            PreviewMessage = cached.Description;
+            if (photo.Thumbnail == null) photo.Thumbnail = PreviewService.CreateThumbnail(cached.Image);
+            if (!HistogramEnabled)
+            {
+                HistogramImage = null; HistogramSummary = LanguageService.Text("Histogram disabled"); HistogramAssessment = "";
+                IsPreviewLoading = false;
+                SchedulePrefetch(photo, rawMode);
+                return;
+            }
+            IsPreviewLoading = true;
+            try
+            {
+                var cachedImage = cached.Image;
+                var histogram = await Task.Run(() => _histogram.Calculate(cachedImage, token), token);
+                if (token.IsCancellationRequested || CurrentPhoto != photo) return;
+                HistogramImage = histogram.Chart; HistogramSummary = histogram.Summary; HistogramAssessment = histogram.Assessment;
+                SchedulePrefetch(photo, rawMode);
+            }
+            catch (OperationCanceledException) { }
+            finally { if (!token.IsCancellationRequested) IsPreviewLoading = false; }
+            return;
+        }
+
+        if (photo != previousPhoto || PreviewImage == null) PreviewImage = photo.Thumbnail;
+        PreviewMessage = LanguageService.Text(maxEdge == 0 ? "Loading full-resolution preview…" : "Loading preview…");
+        IsPreviewLoading = true;
         try
         {
             var calculateHistogram = HistogramEnabled;
@@ -685,7 +739,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
                 try
                 {
                     token.ThrowIfCancellationRequested();
-                    var result = _preview.Load(photo.FullPath, token, maxEdge);
+                    var result = _preview.Load(photo.FullPath, token, maxEdge, rawMode, isZoom);
                     token.ThrowIfCancellationRequested();
                     var thumbnail = result.Image == null ? null : PreviewService.CreateThumbnail(result.Image);
                     var histogram = result.Image != null && calculateHistogram ? _histogram.Calculate(result.Image, token) : null;
@@ -702,6 +756,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
                 HistogramImage = histogram.Chart; HistogramSummary = histogram.Summary; HistogramAssessment = histogram.Assessment;
             }
             else { HistogramImage = null; HistogramSummary = LanguageService.Text(HistogramEnabled ? "No data" : "Histogram disabled"); HistogramAssessment = result.Image == null ? LanguageService.Text("The current preview could not be decoded.") : ""; }
+            SchedulePrefetch(photo, rawMode);
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
@@ -712,43 +767,107 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         }
         finally { if (!token.IsCancellationRequested) IsPreviewLoading = false; }
     }
+
+    private void SchedulePrefetch(ReviewPhoto anchor, Shared.Services.RawPreviewMode rawMode)
+    {
+        if (_disposed || rawMode == Shared.Services.RawPreviewMode.FullWindowsCodec || FilteredPhotos.Count < 2) return;
+        var index = FilteredPhotos.IndexOf(anchor);
+        if (index < 0) return;
+
+        var dir = _lastNavigationDirection >= 0 ? 1 : -1;
+        var edge = PreviewMaxEdge;
+        var offsets = edge == 0 ? new[] { dir } : new[] { dir, dir * 2, -dir };
+        var targets = new List<string>(offsets.Length);
+        foreach (var offset in offsets)
+        {
+            var neighborIndex = (index + offset + FilteredPhotos.Count) % FilteredPhotos.Count;
+            if (neighborIndex == index) continue;
+            var path = FilteredPhotos[neighborIndex].FullPath;
+            if (!targets.Contains(path, StringComparer.OrdinalIgnoreCase)) targets.Add(path);
+        }
+        if (targets.Count == 0) return;
+
+        _prefetchCancellation?.Cancel();
+        _prefetchCancellation?.Dispose();
+        var cts = _prefetchCancellation = new();
+        var token = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                // Small debounce prevents wasted I/O when holding down an arrow key.
+                await Task.Delay(40, token);
+                await _prefetchGate.WaitAsync(token);
+                try
+                {
+                    foreach (var path in targets)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (_disposed) return;
+                        _preview.Prefetch(path, token, edge, rawMode);
+                    }
+                }
+                finally { _prefetchGate.Release(); }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException) { }
+        }, token);
+    }
+
     private async Task WarmThumbnailsAsync(IReadOnlyList<ReviewPhoto> photos, CancellationToken token)
     {
-        foreach (var photo in photos)
-        {
-            if (token.IsCancellationRequested || _disposed) return;
-            await RequestThumbnailAsync(photo);
-        }
+        if (photos.Count == 0 || token.IsCancellationRequested || _disposed) return;
+        await Task.WhenAll(photos.Select(photo => RequestThumbnailAsync(photo, token)));
     }
-    public async Task RequestThumbnailAsync(ReviewPhoto photo)
+
+    public async Task RequestThumbnailAsync(ReviewPhoto photo, CancellationToken tileToken = default)
     {
-        if (_disposed || photo.Thumbnail != null || !_pendingThumbnails.Add(photo)) return;
-        var token = _importCancellation?.Token ?? default;
+        if (_disposed || photo.Thumbnail != null) return;
+        lock (_thumbnailSync)
+        {
+            if (!_pendingThumbnails.Add(photo)) return;
+        }
+        var importToken = _importCancellation?.Token ?? default;
+        using var linked = tileToken.CanBeCanceled && importToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(importToken, tileToken)
+            : null;
+        var token = linked?.Token ?? (tileToken.CanBeCanceled ? tileToken : importToken);
         try
         {
             await _thumbnailGate.WaitAsync(token);
             try
             {
-                if (_disposed || !Photos.Contains(photo)) return;
-                var result = await Task.Run(() => _preview.Load(photo.FullPath, token, 240), token);
+                if (_disposed || token.IsCancellationRequested || !Photos.Contains(photo)) return;
+                var rawMode = (Shared.Services.RawPreviewMode)RawPreviewMode;
+                var result = await Task.Run(() => _preview.Load(photo.FullPath, token, 240, rawMode), token);
                 if (!token.IsCancellationRequested && !_disposed && Photos.Contains(photo))
                 {
                     photo.Thumbnail = result.Image;
                     if (result.Image != null)
                     {
-                        _thumbnailOrder.Enqueue(photo);
-                        while (_thumbnailOrder.Count > 512)
+                        List<ReviewPhoto>? evicted = null;
+                        lock (_thumbnailSync)
                         {
-                            var oldest = _thumbnailOrder.Dequeue();
-                            if (oldest != CurrentPhoto) oldest.Thumbnail = null;
+                            _thumbnailOrder.Enqueue(photo);
+                            while (_thumbnailOrder.Count > 512)
+                            {
+                                var oldest = _thumbnailOrder.Dequeue();
+                                if (oldest != CurrentPhoto) (evicted ??= []).Add(oldest);
+                            }
                         }
+                        if (evicted != null)
+                            foreach (var oldest in evicted) oldest.Thumbnail = null;
                     }
                 }
             }
             finally { _thumbnailGate.Release(); }
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or NotSupportedException or UnauthorizedAccessException) { }
-        finally { _pendingThumbnails.Remove(photo); }
+        finally
+        {
+            lock (_thumbnailSync) _pendingThumbnails.Remove(photo);
+        }
     }
     private void NotifyCurrent()
     {
@@ -766,7 +885,7 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
         PreviewMessage = LanguageService.Text(PreviewMessage);
         HistogramSummary = LanguageService.Text(HistogramSummary);
         HistogramAssessment = LanguageService.Text(HistogramAssessment);
-        foreach (var name in new[] { nameof(Filters), nameof(ExportPolicies), nameof(PreviewQualityOptions), nameof(OverlayPositionOptions), nameof(FolderName), nameof(InspectorReviewLabel), nameof(InspectorToolsLabel), nameof(FilmstripLabel), nameof(FilmstripHint), nameof(CopyFolderLabel), nameof(OpenFolderLabel), nameof(ThumbnailSizeLabel), nameof(VisibleScopeSummary), nameof(SendVisibleLabel), nameof(ExportVisibleNamesLabel), nameof(CopyVisibleRatedLabel), nameof(PositionLabel), nameof(CurrentName), nameof(CatalogSummary) }) Notify(name);
+        foreach (var name in new[] { nameof(Filters), nameof(ExportPolicies), nameof(PreviewQualityOptions), nameof(RawPreviewModeOptions), nameof(OverlayPositionOptions), nameof(FolderName), nameof(InspectorReviewLabel), nameof(InspectorToolsLabel), nameof(FilmstripLabel), nameof(FilmstripHint), nameof(CopyFolderLabel), nameof(OpenFolderLabel), nameof(ThumbnailSizeLabel), nameof(VisibleScopeSummary), nameof(SendVisibleLabel), nameof(ExportVisibleNamesLabel), nameof(CopyVisibleRatedLabel), nameof(PositionLabel), nameof(CurrentName), nameof(CatalogSummary) }) Notify(name);
     }
     private void RefreshCommands() { foreach (var command in new[] { ImportCommand, PreviousCommand, NextCommand, RevealCommand, CopyNamesCommand, ExportNamesCommand, ExportRatedCommand, OpenExportCommand, CancelCommand, ClearPreviewCacheCommand, ClearSessionCommand, WindowsCacheCleanupCommand, UndoCommand, ShowAllCommand }) command.Refresh(); }
     private void Guard(Action action) { try { action(); } catch (Exception e) { Status = e.Message; _dialogs.ShowError(e.Message); } }
@@ -775,9 +894,9 @@ public sealed class ReviewViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         SaveSessionNow(); _disposed = true;
-        _thumbnailOrder.Clear();
+        lock (_thumbnailSync) _thumbnailOrder.Clear();
         _preview.ClearCache();
-        _importCancellation?.Cancel(); _previewCancellation?.Cancel(); _sessionSaveCancellation?.Cancel(); _overlayCancellation?.Cancel();
-        _importCancellation?.Dispose(); _previewCancellation?.Dispose(); _sessionSaveCancellation?.Dispose(); _overlayCancellation?.Dispose();
+        _importCancellation?.Cancel(); _previewCancellation?.Cancel(); _prefetchCancellation?.Cancel(); _sessionSaveCancellation?.Cancel(); _overlayCancellation?.Cancel();
+        _importCancellation?.Dispose(); _previewCancellation?.Dispose(); _prefetchCancellation?.Dispose(); _sessionSaveCancellation?.Dispose(); _overlayCancellation?.Dispose();
     }
 }

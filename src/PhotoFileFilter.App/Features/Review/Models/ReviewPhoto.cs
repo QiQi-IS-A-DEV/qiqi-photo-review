@@ -16,7 +16,7 @@ public sealed class ReviewPhoto : INotifyPropertyChanged
     private BitmapSource? _thumbnail;
     private int _rotation;
 
-    public ReviewPhoto(string fullPath, string root, long size, DateTime lastWriteUtc)
+    public ReviewPhoto(string fullPath, string root, long size, DateTime lastWriteUtc, int cameraRating = 0)
     {
         FullPath = fullPath;
         RelativePath = Path.GetRelativePath(root, fullPath);
@@ -24,6 +24,7 @@ public sealed class ReviewPhoto : INotifyPropertyChanged
         Extension = Path.GetExtension(fullPath).TrimStart('.').ToUpperInvariant();
         Size = size;
         LastWriteUtc = lastWriteUtc;
+        CameraRating = Math.Clamp(cameraRating, 0, 5);
     }
 
     public string FullPath { get; }
@@ -32,6 +33,8 @@ public sealed class ReviewPhoto : INotifyPropertyChanged
     public string Extension { get; }
     public long Size { get; }
     public DateTime LastWriteUtc { get; }
+    public int CameraRating { get; }
+    public bool HasCameraRating => CameraRating > 0;
     public int Rating { get => _rating; set { value = Math.Clamp(value, 0, 5); if (Set(ref _rating, value)) { Notify(nameof(Stars)); Notify(nameof(RatingLabel)); } } }
     public ReviewFlag Flag { get => _flag; set { if (Set(ref _flag, value)) { Notify(nameof(IsPicked)); Notify(nameof(IsRejected)); Notify(nameof(FlagLabel)); } } }
     public ReviewColor ColorLabel { get => _color; set { if (Set(ref _color, value)) { Notify(nameof(ColorLabelName)); Notify(nameof(ColorHex)); Notify(nameof(ColorBackgroundHex)); Notify(nameof(TileTextHex)); } } }
